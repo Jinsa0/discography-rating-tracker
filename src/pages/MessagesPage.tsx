@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api';
 import { ReactionBar } from '../components/AppleEmoji';
-import { FlairBadge } from '../components/FlairBadge';
+import { UserNameBadges } from '../components/FlairBadge';
 import { ShareRatingModal, type ShareRatingSelection } from '../components/ShareRatingModal';
 import { useMessenger, type WsServerEvent } from '../context/MessengerContext';
 import { usePreferences } from '../context/PreferencesContext';
@@ -395,7 +395,7 @@ export function MessagesPage() {
                         <span className="font-semibold text-sm text-[#f3efe6] truncate">
                           {c.peer.displayName}
                         </span>
-                        <FlairBadge flair={c.peer.flairBadge} size="xs" />
+                        <UserNameBadges telegramLinked={c.peer.telegramLinked} flair={c.peer.flairBadge} size="xs" />
                         {c.unreadCount > 0 && (
                           <span className="px-1.5 py-0.5 rounded-full bg-[#d95d4e] text-white text-[10px] font-bold font-mono-num shrink-0">
                             {c.unreadCount}
@@ -468,7 +468,11 @@ export function MessagesPage() {
                       className="font-semibold text-sm text-[#f3efe6] hover:text-[#e09f5a] inline-flex items-center gap-1.5 max-w-full truncate transition-colors"
                     >
                       <span className="truncate">{activeConversation.peer.displayName}</span>
-                      <FlairBadge flair={activeConversation.peer.flairBadge} size="xs" />
+                      <UserNameBadges
+                        telegramLinked={activeConversation.peer.telegramLinked}
+                        flair={activeConversation.peer.flairBadge}
+                        size="xs"
+                      />
                     </Link>
                     <div className="text-[11px] truncate">
                       {peerTyping ? (

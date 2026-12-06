@@ -34,7 +34,7 @@ async function resolveTargetUser(db: Db, rawParam: unknown) {
   const clean = decoded.trim().replace(/^@/, '');
   if (!clean) return undefined;
 
-  const cols = `id, slug, display_name, avatar_url, bio, ratings_visibility, notes_visibility, connections_visibility, created_at`;
+  const cols = `id, slug, display_name, avatar_url, bio, ratings_visibility, notes_visibility, connections_visibility, telegram_chat_id, created_at`;
   if (/^\d+$/.test(clean)) {
     const byId = await db.get<Record<string, unknown>>(`SELECT ${cols} FROM users WHERE id = ?`, [
       Number(clean),
@@ -59,6 +59,7 @@ function mapPublicUserCard(r: Record<string, unknown>) {
     iFollow,
     followsMe,
     isFriend: iFollow && followsMe,
+    telegramLinked: Boolean(r.telegram_chat_id),
     createdAt: String(r.created_at),
   };
 }
@@ -72,7 +73,7 @@ async function loadUserNotifications(db: Db, userId: number) {
     db.all<Record<string, unknown>>(
       `SELECT
         n.id, n.type, n.metadata_json, n.is_read, n.created_at,
-        u.id AS actor_id, u.slug, u.display_name, u.avatar_url, u.bio, u.created_at AS actor_created_at,
+        u.id AS actor_id, u.slug, u.display_name, u.avatar_url, u.bio, u.telegram_chat_id, u.created_at AS actor_created_at,
         EXISTS(SELECT 1 FROM user_follows f1 WHERE f1.follower_id = ? AND f1.following_id = u.id) AS i_follow,
         EXISTS(SELECT 1 FROM user_follows f2 WHERE f2.follower_id = u.id AND f2.following_id = ?) AS follows_me
        FROM notifications n
@@ -107,6 +108,7 @@ async function loadUserNotifications(db: Db, userId: number) {
           display_name: r.display_name,
           avatar_url: r.avatar_url,
           bio: r.bio,
+          telegram_chat_id: r.telegram_chat_id,
           i_follow: r.i_follow,
           follows_me: r.follows_me,
           created_at: r.actor_created_at,
@@ -201,7 +203,7 @@ export function createSocialRouter(getDbFn: () => Promise<Db>) {
     const [relationRows, userRow, allowRows] = await Promise.all([
       db.all<Record<string, unknown>>(
         `SELECT
-          u.id, u.slug, u.display_name, u.avatar_url, u.bio, u.created_at,
+          u.id, u.slug, u.display_name, u.avatar_url, u.bio, u.telegram_chat_id, u.created_at,
           EXISTS(SELECT 1 FROM user_follows f1 WHERE f1.follower_id = ? AND f1.following_id = u.id) AS i_follow,
           EXISTS(SELECT 1 FROM user_follows f2 WHERE f2.follower_id = u.id AND f2.following_id = ?) AS follows_me
          FROM users u
@@ -278,7 +280,7 @@ export function createSocialRouter(getDbFn: () => Promise<Db>) {
     const rows = cleanQ
       ? await db.all<Record<string, unknown>>(
           `SELECT
-            u.id, u.slug, u.display_name, u.avatar_url, u.bio, u.created_at,
+            u.id, u.slug, u.display_name, u.avatar_url, u.bio, u.telegram_chat_id, u.created_at,
             EXISTS(SELECT 1 FROM user_follows f1 WHERE f1.follower_id = ? AND f1.following_id = u.id) AS i_follow,
             EXISTS(SELECT 1 FROM user_follows f2 WHERE f2.follower_id = u.id AND f2.following_id = ?) AS follows_me
            FROM users u
@@ -302,7 +304,7 @@ export function createSocialRouter(getDbFn: () => Promise<Db>) {
         )
       : await db.all<Record<string, unknown>>(
           `SELECT
-            u.id, u.slug, u.display_name, u.avatar_url, u.bio, u.created_at,
+            u.id, u.slug, u.display_name, u.avatar_url, u.bio, u.telegram_chat_id, u.created_at,
             EXISTS(SELECT 1 FROM user_follows f1 WHERE f1.follower_id = ? AND f1.following_id = u.id) AS i_follow,
             EXISTS(SELECT 1 FROM user_follows f2 WHERE f2.follower_id = u.id AND f2.following_id = ?) AS follows_me
            FROM users u
@@ -524,13 +526,14 @@ export function createSocialRouter(getDbFn: () => Promise<Db>) {
       ratingsVisibility: ratingsMode,
       notesVisibility: notesMode,
       connectionsVisibility: connectionsMode,
+      telegramLinked: Boolean(ownerRow.telegram_chat_id),
       createdAt: String(ownerRow.created_at),
     };
 
     const connectionsPromise = canViewConnections
       ? db.all<Record<string, unknown>>(
           `SELECT
-            u.id, u.slug, u.display_name, u.avatar_url, u.bio, u.created_at,
+            u.id, u.slug, u.display_name, u.avatar_url, u.bio, u.telegram_chat_id, u.created_at,
             EXISTS(SELECT 1 FROM user_follows tf WHERE tf.follower_id = ? AND tf.following_id = u.id) AS target_follows,
             EXISTS(SELECT 1 FROM user_follows ft WHERE ft.follower_id = u.id AND ft.following_id = ?) AS follows_target,
             EXISTS(SELECT 1 FROM user_follows vf WHERE vf.follower_id = ? AND vf.following_id = u.id) AS i_follow,
@@ -1076,7 +1079,7 @@ export function createSocialRouter(getDbFn: () => Promise<Db>) {
     const rows = await db.all<Record<string, unknown>>(
       `SELECT
         c.*,
-        u.slug AS author_slug, u.display_name AS author_name, u.avatar_url AS author_avatar,
+        u.slug AS author_slug, u.display_name AS author_name, u.avatar_url AS author_avatar, u.telegram_chat_id AS author_telegram_chat_id,
         rc.content AS reply_content, ru.display_name AS reply_author_name, ru.slug AS reply_author_slug
        FROM rating_comments c
        JOIN users u ON u.id = c.author_id
@@ -1130,6 +1133,7 @@ export function createSocialRouter(getDbFn: () => Promise<Db>) {
           slug: r.author_slug ? String(r.author_slug) : slugifyNickname(String(r.author_name || '')),
           displayName: String(r.author_name || ''),
           avatarUrl: r.author_avatar ? String(r.author_avatar) : null,
+          telegramLinked: Boolean(r.author_telegram_chat_id),
           flairBadge: authorFlairMap.get(authorId) || null,
         },
         replyTo:

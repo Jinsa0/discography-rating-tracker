@@ -83,6 +83,11 @@ export function ProfileRatingsView({
     return map;
   }, [releases]);
 
+  const pinRankMap = useMemo(
+    () => new Map(pinnedIds.map((id, idx) => [id, idx])),
+    [pinnedIds]
+  );
+
   const filteredSongs = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const list = songs.filter((s) => {
@@ -97,6 +102,12 @@ export function ProfileRatingsView({
 
     const sorted = [...list];
     sorted.sort((a, b) => {
+      const pa = pinRankMap.get(a.id);
+      const pb = pinRankMap.get(b.id);
+      if (pa !== undefined && pb !== undefined) return pa - pb;
+      if (pa !== undefined) return -1;
+      if (pb !== undefined) return 1;
+
       if (sortBy === 'rated_at_desc') {
         const ta = Date.parse(a.ratedAt || a.updatedAt || '') || 0;
         const tb = Date.parse(b.ratedAt || b.updatedAt || '') || 0;
@@ -112,7 +123,7 @@ export function ProfileRatingsView({
       return a.title.localeCompare(b.title);
     });
     return sorted;
-  }, [songs, searchQuery, standaloneOnly, sortBy]);
+  }, [songs, searchQuery, standaloneOnly, sortBy, pinRankMap]);
 
   const albumGroups = useMemo<AlbumGroup[]>(() => {
     const groups = new Map<string, AlbumGroup>();
@@ -150,7 +161,19 @@ export function ProfileRatingsView({
       return { ...g, avgScore };
     });
 
+    const minGroupPinRank = (g: AlbumGroup) => {
+      let best = Infinity;
+      for (const s of g.songs) {
+        const rank = pinRankMap.get(s.id);
+        if (rank !== undefined && rank < best) best = rank;
+      }
+      return best;
+    };
+
     result.sort((a, b) => {
+      const pa = minGroupPinRank(a);
+      const pb = minGroupPinRank(b);
+      if (pa !== pb) return pa - pb;
       if (a.isStandaloneBucket !== b.isStandaloneBucket) {
         return a.isStandaloneBucket ? 1 : -1;
       }
@@ -166,7 +189,7 @@ export function ProfileRatingsView({
     });
 
     return result;
-  }, [filteredSongs, releaseById, sortBy, t.standaloneSongsSection]);
+  }, [filteredSongs, releaseById, sortBy, t.standaloneSongsSection, pinRankMap]);
 
   const artistGroups = useMemo(() => {
     const byArtist = new Map<
@@ -235,7 +258,18 @@ export function ProfileRatingsView({
             : null;
         return { ...g, avgScore };
       });
+      const minGroupPin = (g: AlbumGroup) => {
+        let best = Infinity;
+        for (const s of g.songs) {
+          const rank = pinRankMap.get(s.id);
+          if (rank !== undefined && rank < best) best = rank;
+        }
+        return best;
+      };
       a.albums.sort((x, y) => {
+        const px = minGroupPin(x);
+        const py = minGroupPin(y);
+        if (px !== py) return px - py;
         if (x.isStandaloneBucket !== y.isStandaloneBucket) return x.isStandaloneBucket ? 1 : -1;
         return (y.avgScore ?? -1) - (x.avgScore ?? -1);
       });
@@ -246,12 +280,26 @@ export function ProfileRatingsView({
       return { ...a, avgScore };
     });
 
+    const minArtistPin = (a: (typeof list)[number]) => {
+      let best = Infinity;
+      for (const alb of a.albums) {
+        for (const s of alb.songs) {
+          const rank = pinRankMap.get(s.id);
+          if (rank !== undefined && rank < best) best = rank;
+        }
+      }
+      return best;
+    };
+
     list.sort((a, b) => {
+      const pa = minArtistPin(a);
+      const pb = minArtistPin(b);
+      if (pa !== pb) return pa - pb;
       if (sortBy === 'title_asc') return a.name.localeCompare(b.name);
       return (b.avgScore ?? -1) - (a.avgScore ?? -1);
     });
     return list;
-  }, [filteredSongs, releaseById, sortBy, t.standaloneSongsSection, lang]);
+  }, [filteredSongs, releaseById, sortBy, t.standaloneSongsSection, lang, pinRankMap]);
 
   const toggleGroup = (key: string) => {
     setExpandedKeys((prev) => {

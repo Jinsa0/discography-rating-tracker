@@ -123,7 +123,7 @@ export function createMessagesRouter(getDbFn: () => Promise<Db>) {
 
     const friendRows = await db.all<Record<string, unknown>>(
       `SELECT
-        u.id, u.slug, u.display_name, u.avatar_url, u.bio, u.last_seen_at, u.created_at,
+        u.id, u.slug, u.display_name, u.avatar_url, u.bio, u.telegram_chat_id, u.last_seen_at, u.created_at,
         (
           SELECT COUNT(*) FROM direct_messages dm
           WHERE dm.sender_id = u.id AND dm.recipient_id = ? AND dm.is_read = 0
@@ -184,6 +184,7 @@ export function createMessagesRouter(getDbFn: () => Promise<Db>) {
             bio: r.bio ? String(r.bio) : '',
             online: isUserOnline(peerId),
             lastSeenAt: r.last_seen_at ? String(r.last_seen_at) : null,
+            telegramLinked: Boolean(r.telegram_chat_id),
             flairBadge: peerFlairMap.get(peerId) || null,
           },
           unreadCount: Number(r.unread_count || 0),

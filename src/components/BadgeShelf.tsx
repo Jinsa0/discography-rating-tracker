@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import {
   Check,
   Loader2,
-  Lock,
   SlidersHorizontal,
   Sparkles,
   Trophy,
@@ -12,77 +11,40 @@ import {
 import { api } from '../api';
 import { usePreferences } from '../context/PreferencesContext';
 import type { BadgeTier, MyBadgesResponse, UnlockedBadge } from '../types';
-import { BadgeSvgIcon } from './BadgeSvgIcon';
+import {
+  BadgeCardOrnaments,
+  BadgeMedallionFrame,
+  BadgeTierProgressBar,
+} from './BadgeTierFrame';
 import { Tooltip } from './Tooltip';
 
-function BadgeIcon({ icon, className }: { icon: UnlockedBadge['icon']; className?: string }) {
-  return <BadgeSvgIcon icon={icon} className={className} />;
-}
-
 export const TIER_STYLES: Record<BadgeTier, string> = {
-  bronze: 'bg-[#cd7f32]/15 border-[#cd7f32]/40 text-[#e6a468]',
-  silver: 'bg-[#94a3b8]/15 border-[#94a3b8]/45 text-[#cbd5e1]',
-  gold: 'bg-[#e09f5a]/15 border-[#e09f5a]/50 text-[#f3c969] shadow-[0_0_12px_rgba(224,159,90,0.18)]',
+  bronze: 'bg-[#cd7f32]/12 border-[#cd7f32]/40 text-[#e6a468]',
+  silver: 'bg-[#94a3b8]/12 border-[#cbd5e1]/45 text-[#e2e8f0]',
+  gold: 'bg-[#e09f5a]/14 border-[#e09f5a]/55 text-[#f3c969] shadow-[0_0_16px_rgba(224,159,90,0.2)]',
   diamond:
-    'bg-[#38bdf8]/15 border-[#38bdf8]/55 text-[#7dd3fc] shadow-[0_0_14px_rgba(56,189,248,0.28)]',
+    'bg-[#38bdf8]/14 border-[#7dd3fc]/60 text-[#bae6fd] shadow-[0_0_18px_rgba(56,189,248,0.28)]',
   secret:
-    'bg-[#a855f7]/15 border-[#a855f7]/50 text-[#d8b4fe] shadow-[0_0_14px_rgba(168,85,247,0.26)]',
-  default: 'bg-[#5fb38e]/15 border-[#5fb38e]/40 text-[#7cc9a7]',
-};
-
-const TIER_BAR_COLOR: Record<BadgeTier, string> = {
-  bronze: 'bg-[#cd7f32]',
-  silver: 'bg-[#94a3b8]',
-  gold: 'bg-[#e09f5a]',
-  diamond: 'bg-[#38bdf8]',
-  secret: 'bg-[#a855f7]',
-  default: 'bg-[#5fb38e]',
+    'bg-[#a855f7]/14 border-[#c084fc]/55 text-[#e9d5ff] shadow-[0_0_18px_rgba(168,85,247,0.28)]',
+  default: 'bg-[#38bdf8]/10 border-[#38bdf8]/40 text-[#7dd3fc]',
 };
 
 function getTierLabel(tier: BadgeTier, lang: 'uk' | 'en'): string {
   switch (tier) {
     case 'bronze':
-      return lang === 'uk' ? 'Бронза' : 'Bronze';
+      return lang === 'uk' ? 'Бронза I' : 'Bronze I';
     case 'silver':
-      return lang === 'uk' ? 'Срібло' : 'Silver';
+      return lang === 'uk' ? 'Срібло II' : 'Silver II';
     case 'gold':
-      return lang === 'uk' ? 'Золото' : 'Gold';
+      return lang === 'uk' ? 'Золото III' : 'Gold III';
     case 'diamond':
-      return lang === 'uk' ? 'Діамант' : 'Diamond';
+      return 'MAX · Diamond IV';
     case 'secret':
-      return lang === 'uk' ? 'Секретний' : 'Secret';
+      return 'SECRET';
     case 'default':
     default:
-      return lang === 'uk' ? 'Базовий' : 'Default';
+      return 'Telegram';
   }
-}
-
-function BadgeProgressBar({ badge }: { badge: UnlockedBadge }) {
-  if (
-    badge.progressCurrent === undefined ||
-    badge.progressTarget === undefined ||
-    badge.progressTarget === null ||
-    badge.progressTarget <= 0
-  ) {
-    return null;
-  }
-  const pct = Math.min(100, Math.round((badge.progressCurrent / badge.progressTarget) * 100));
-  return (
-    <div className="mt-1.5 space-y-0.5">
-      <div className="flex items-center justify-between text-[10px] font-mono-num opacity-80">
-        <span>
-          {badge.progressCurrent} / {badge.progressTarget}
-        </span>
-        {badge.nextTier && <span className="uppercase">{badge.nextTier}</span>}
-      </div>
-      <div className="h-1 w-full rounded-full bg-white/10 overflow-hidden">
-        <div
-          className={`h-full rounded-full transition-all ${TIER_BAR_COLOR[badge.tier]}`}
-          style={{ width: `${pct}%` }}
-        />
-      </div>
-    </div>
-  );
 }
 
 interface PublicBadgeShelfProps {
@@ -98,37 +60,36 @@ export function PublicBadgeShelf({ badges }: PublicBadgeShelfProps) {
   if (!badges || badges.length === 0) return null;
 
   return (
-    <section className="rounded-2xl bg-[#13151c] border border-white/[0.08] p-4 sm:p-5 space-y-3">
+    <section className="rounded-2xl bg-[#13151c] border border-white/[0.08] p-4 sm:p-5 space-y-3.5">
       <div className="flex items-center gap-2">
         <Trophy className="w-4 h-4 text-[#e09f5a]" />
         <h2 className="font-display text-sm sm:text-base font-bold text-[#f3efe6]">
           {t.badgesShelfTitle}
         </h2>
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 sm:gap-3">
         {badges.map((badge) => {
           const title = lang === 'uk' ? badge.titleUk : badge.titleEn;
           const reason = lang === 'uk' ? badge.reasonUk : badge.reasonEn;
           const tierTxt = getTierLabel(badge.tier, lang);
-          const rarityTxt =
-            typeof badge.rarityPercent === 'number'
-              ? ` · ${badge.rarityPercent}% ${lang === 'uk' ? 'гравців' : 'users'}`
-              : '';
           return (
-            <Tooltip key={badge.key} content={`${reason} (${tierTxt}${rarityTxt})`}>
+            <Tooltip key={badge.key} content={reason}>
               <div
-                className={`px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 select-none ${
+                className={`relative rounded-2xl border p-3 flex flex-col items-center text-center gap-2 select-none overflow-hidden ${
                   TIER_STYLES[badge.tier]
                 }`}
               >
-                <BadgeIcon icon={badge.icon} className="w-3.5 h-3.5 shrink-0" />
-                <span>{title}</span>
-                <span className="text-[10px] opacity-75 font-normal">{tierTxt}</span>
-                {typeof badge.rarityPercent === 'number' && (
-                  <span className="text-[10px] font-mono-num opacity-70 inline-flex items-center gap-0.5">
-                    · {badge.rarityPercent}%
-                  </span>
-                )}
+                <BadgeCardOrnaments tier={badge.tier} />
+                <BadgeMedallionFrame icon={badge.icon} tier={badge.tier} size="md" />
+                <div className="min-w-0 w-full space-y-0.5 relative z-10">
+                  <div className="text-xs font-bold leading-snug break-words">{title}</div>
+                  <div className="text-[10px] opacity-80 flex items-center justify-center gap-1 flex-wrap">
+                    <span>{tierTxt}</span>
+                    {typeof badge.rarityPercent === 'number' && (
+                      <span className="font-mono-num opacity-85">· {badge.rarityPercent}%</span>
+                    )}
+                  </div>
+                </div>
               </div>
             </Tooltip>
           );
@@ -147,7 +108,7 @@ interface OwnerBadgeShelfProps {
 }
 
 /**
- * Own profile shelf + Badges 2.0 progress, showcase, rarity, and flair configurator.
+ * Own profile shelf + Badges 2.1 medallion showcase, 4-segment progress, rarity, and flair configurator.
  */
 export function OwnerBadgeShelf({
   data,
@@ -265,7 +226,7 @@ export function OwnerBadgeShelf({
 
       {!configuring ? (
         data.showcase.length > 0 ? (
-          <div className="flex flex-wrap gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 sm:gap-3">
             {data.showcase.map((badge) => {
               const title = lang === 'uk' ? badge.titleUk : badge.titleEn;
               const reason = lang === 'uk' ? badge.reasonUk : badge.reasonEn;
@@ -273,25 +234,31 @@ export function OwnerBadgeShelf({
               return (
                 <Tooltip key={badge.key} content={reason}>
                   <div
-                    className={`px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 select-none ${
+                    className={`relative rounded-2xl border p-3 flex flex-col items-center text-center gap-2 select-none overflow-hidden ${
                       data.showBadges
                         ? TIER_STYLES[badge.tier]
                         : 'bg-white/[0.04] border-white/10 text-[#9ca3af] opacity-70'
                     }`}
                   >
-                    <BadgeIcon icon={badge.icon} className="w-3.5 h-3.5 shrink-0" />
-                    <span>{title}</span>
-                    <span className="text-[10px] opacity-75 font-normal">
-                      {getTierLabel(badge.tier, lang)}
-                    </span>
-                    {typeof badge.rarityPercent === 'number' && (
-                      <span className="text-[10px] font-mono-num opacity-70">
-                        · {badge.rarityPercent}%
+                    <BadgeCardOrnaments tier={badge.tier} locked={!data.showBadges} />
+                    {isFlair && (
+                      <span
+                        title={lang === 'uk' ? 'Головний бейдж (Flair)' : 'Active Flair'}
+                        className="absolute top-2 right-2 z-10 w-5 h-5 rounded-full bg-[#e09f5a]/20 border border-[#e09f5a]/50 text-[#e09f5a] flex items-center justify-center"
+                      >
+                        <Sparkles className="w-3 h-3" />
                       </span>
                     )}
-                    {isFlair && (
-                      <Sparkles className="w-3 h-3 text-[#e09f5a] shrink-0" />
-                    )}
+                    <BadgeMedallionFrame icon={badge.icon} tier={badge.tier} size="md" />
+                    <div className="min-w-0 w-full space-y-0.5 relative z-10">
+                      <div className="text-xs font-bold leading-snug break-words">{title}</div>
+                      <div className="text-[10px] opacity-80 flex items-center justify-center gap-1 flex-wrap">
+                        <span>{getTierLabel(badge.tier, lang)}</span>
+                        {typeof badge.rarityPercent === 'number' && (
+                          <span className="font-mono-num opacity-85">· {badge.rarityPercent}%</span>
+                        )}
+                      </div>
+                    </div>
                   </div>
                 </Tooltip>
               );
@@ -321,7 +288,7 @@ export function OwnerBadgeShelf({
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {inventory.map((badge) => {
               const title = lang === 'uk' ? badge.titleUk : badge.titleEn;
               const reason = lang === 'uk' ? badge.reasonUk : badge.reasonEn;
@@ -334,24 +301,25 @@ export function OwnerBadgeShelf({
               return (
                 <div
                   key={badge.key}
-                  className={`rounded-xl p-3 border transition-all flex flex-col justify-between gap-2 ${
+                  className={`relative rounded-2xl p-3.5 border transition-all flex flex-col justify-between gap-2.5 overflow-hidden ${
                     !isUnlocked
-                      ? 'bg-[#0b0c10]/45 border-white/[0.06] text-[#9ca3af] opacity-75'
+                      ? 'bg-[#0b0c10]/55 border-white/[0.07] text-[#9ca3af]'
                       : selected
                         ? `${TIER_STYLES[badge.tier]} ring-1 ring-white/25`
                         : 'bg-[#0b0c10]/70 border-white/[0.08] text-[#d1d5db]'
                   }`}
                 >
-                  <div className="flex items-start gap-2.5">
-                    <div className="mt-0.5 shrink-0">
-                      {isUnlocked ? (
-                        <BadgeIcon icon={badge.icon} className="w-4 h-4" />
-                      ) : (
-                        <Lock className="w-4 h-4 opacity-60" />
-                      )}
-                    </div>
+                  <BadgeCardOrnaments tier={badge.tier} locked={!isUnlocked} />
+
+                  <div className="relative z-10 flex items-start gap-3">
+                    <BadgeMedallionFrame
+                      icon={badge.icon}
+                      tier={badge.tier}
+                      size="inv"
+                      locked={!isUnlocked}
+                    />
                     <div className="min-w-0 flex-1 space-y-0.5">
-                      <div className="flex items-center justify-between gap-1.5">
+                      <div className="flex items-start justify-between gap-1.5">
                         <span className="text-xs font-bold leading-snug break-words">{title}</span>
                         <span className="text-[10px] font-semibold opacity-80 shrink-0">
                           {isUnlocked
@@ -362,11 +330,11 @@ export function OwnerBadgeShelf({
                         </span>
                       </div>
                       <div className="text-[11px] opacity-80 leading-snug">{reason}</div>
-                      <BadgeProgressBar badge={badge} />
+                      <BadgeTierProgressBar badge={badge} />
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-white/[0.06]">
+                  <div className="relative z-10 flex items-center justify-between gap-2 pt-1.5 border-t border-white/[0.06]">
                     {typeof badge.rarityPercent === 'number' ? (
                       <span className="text-[10px] font-mono-num opacity-75 inline-flex items-center gap-1">
                         <Users className="w-3 h-3" />

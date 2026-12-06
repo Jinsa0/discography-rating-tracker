@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  ArrowUp,
   Check,
   Disc3,
   FolderPlus,
@@ -10,6 +11,7 @@ import {
   MessageSquare,
   Music2,
   Pin,
+  PinOff,
   Plus,
   Search,
   Trash2,
@@ -68,6 +70,10 @@ export function ProfileFolderSection({
   const [modalOpen, setModalOpen] = useState(false);
   const [editingFolder, setEditingFolder] = useState<UserFolderDTO | null>(null);
   const [pinError, setPinError] = useState<string | null>(null);
+  const [pinToast, setPinToast] = useState<{ count: number; max: number } | null>(null);
+
+  const pinnedAnchorRef = useRef<HTMLDivElement | null>(null);
+  const pinToastTimerRef = useRef<number | null>(null);
 
   const [draggingPinId, setDraggingPinId] = useState<number | null>(null);
   const [dragOverPinId, setDragOverPinId] = useState<number | null>(null);
@@ -103,7 +109,11 @@ export function ProfileFolderSection({
     setActiveFolderId(0);
     setLlSearchOpen(false);
     setLlQuery('');
+    setPinToast(null);
     void loadFolders();
+    return () => {
+      if (pinToastTimerRef.current) window.clearTimeout(pinToastTimerRef.current);
+    };
   }, [loadFolders]);
 
   useEffect(() => {
@@ -201,24 +211,72 @@ export function ProfileFolderSection({
           .slice(0, activeFolder.itemLimit ?? list.length);
       }
     }
+    const pinIdx = new Map(activePins.map((id, idx) => [id, idx]));
+    if (pinIdx.size > 0) {
+      list.sort((a, b) => {
+        const pa = pinIdx.get(a.id);
+        const pb = pinIdx.get(b.id);
+        if (pa !== undefined && pb !== undefined) return pa - pb;
+        if (pa !== undefined) return -1;
+        if (pb !== undefined) return 1;
+        return 0;
+      });
+    }
     return list;
-  }, [scope, isListenLaterView, releases, activeFolder]);
+  }, [scope, isListenLaterView, releases, activeFolder, activePins]);
 
   const songById = useMemo(() => new Map(songs.map((s) => [s.id, s])), [songs]);
   const releaseById = useMemo(() => new Map(releases.map((r) => [r.id, r])), [releases]);
 
-  const handleTogglePin = async (targetId: number) => {
-    setPinError(null);
-    try {
-      const res = await api.togglePin(scope, activeFolderId, targetId);
+  const setPinsForActive = useCallback(
+    (nextPins: number[]) => {
       if (activeFolderId === 0) {
-        setGeneralPins(res.pins);
+        setGeneralPins(nextPins);
       } else {
         setFolders((prev) =>
-          prev.map((f) => (f.id === activeFolderId ? { ...f, pins: res.pins } : f))
+          prev.map((f) => (f.id === activeFolderId ? { ...f, pins: nextPins } : f))
         );
       }
+    },
+    [activeFolderId]
+  );
+
+  const handleTogglePin = async (targetId: number) => {
+    setPinError(null);
+    const prevPins = [...activePins];
+    const wasPinned = prevPins.includes(targetId);
+
+    if (!wasPinned && prevPins.length >= maxPins) {
+      setPinError(
+        lang === 'uk'
+          ? `Досягнуто ліміту закріплень (${maxPins}). Прив’яжіть Telegram-бота для розширення до 10.`
+          : `Pin limit reached (${maxPins}). Link Telegram bot to expand up to 10.`
+      );
+      window.setTimeout(() => setPinError(null), 3500);
+      return;
+    }
+
+    const optimisticPins = wasPinned
+      ? prevPins.filter((id) => id !== targetId)
+      : [...prevPins, targetId];
+
+    setPinsForActive(optimisticPins);
+
+    if (!wasPinned) {
+      setPinToast({ count: optimisticPins.length, max: maxPins });
+      if (pinToastTimerRef.current) window.clearTimeout(pinToastTimerRef.current);
+      pinToastTimerRef.current = window.setTimeout(() => setPinToast(null), 4000);
+    }
+
+    try {
+      const res = await api.togglePin(scope, activeFolderId, targetId);
+      setPinsForActive(res.pins);
+      if (!wasPinned) {
+        setPinToast({ count: res.pins.length, max: maxPins });
+      }
     } catch (err) {
+      setPinsForActive(prevPins);
+      setPinToast(null);
       setPinError(err instanceof Error ? err.message : t.errorText);
       window.setTimeout(() => setPinError(null), 3500);
     }
@@ -362,7 +420,10 @@ export function ProfileFolderSection({
     if (visiblePinEntries.length === 0) return null;
 
     return (
-      <div className="rounded-2xl bg-[#13151c] border border-[#e09f5a]/25 p-3.5 sm:p-4 space-y-2.5">
+      <div
+        ref={pinnedAnchorRef}
+        className="rounded-2xl bg-[#13151c] border border-[#e09f5a]/25 p-3.5 sm:p-4 space-y-2.5 scroll-mt-20"
+      >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 text-xs font-bold text-[#e09f5a]">
             <Pin className="w-3.5 h-3.5" />
@@ -437,9 +498,10 @@ export function ProfileFolderSection({
                     type="button"
                     onClick={() => void handleTogglePin(entry.id)}
                     aria-label={lang === 'uk' ? 'Відкріпити' : 'Unpin'}
+                    title={lang === 'uk' ? 'Відкріпити' : 'Unpin'}
                     className="w-6 h-6 rounded-lg text-[#9ca3af] hover:text-[#e87c6f] hover:bg-white/10 flex items-center justify-center shrink-0 cursor-pointer"
                   >
-                    <X className="w-3.5 h-3.5" />
+                    <PinOff className="w-3.5 h-3.5" />
                   </button>
                 )}
               </div>
@@ -858,6 +920,41 @@ export function ProfileFolderSection({
         )
       ) : (
         renderReleasesGrid()
+      )}
+
+      {pinToast && (
+        <div
+          role="status"
+          className="fixed bottom-20 right-4 z-40 rounded-2xl bg-[#13151c] border border-[#e09f5a]/45 shadow-2xl px-3.5 py-2.5 flex items-center gap-3 text-xs"
+        >
+          <div className="flex items-center gap-1.5 text-[#f3efe6] font-medium">
+            <Pin className="w-3.5 h-3.5 text-[#e09f5a] shrink-0" />
+            <span>
+              {lang === 'uk'
+                ? `Закріплено зверху (${pinToast.count}/${pinToast.max})`
+                : `Pinned to top (${pinToast.count}/${pinToast.max})`}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              pinnedAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              setPinToast(null);
+            }}
+            className="px-2.5 py-1 rounded-lg bg-[#e09f5a]/20 hover:bg-[#e09f5a]/30 border border-[#e09f5a]/40 text-[#e09f5a] font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
+          >
+            <span>{lang === 'uk' ? 'До закріплених' : 'To pinned'}</span>
+            <ArrowUp className="w-3 h-3" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setPinToast(null)}
+            aria-label={t.close}
+            className="text-[#6b7280] hover:text-[#f3efe6] p-0.5 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
       )}
 
       {isOwner && (

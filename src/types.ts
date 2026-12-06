@@ -483,6 +483,7 @@ export interface PublicUserCard {
   followsMe: boolean;
   isFriend: boolean;
   createdAt: string;
+  telegramLinked?: boolean;
   flairBadge?: FlairBadgeDTO | null;
 }
 
@@ -510,6 +511,7 @@ export interface RatingCommentAuthor {
   slug: string;
   displayName: string;
   avatarUrl: string | null;
+  telegramLinked?: boolean;
   flairBadge?: FlairBadgeDTO | null;
 }
 
@@ -646,6 +648,7 @@ export interface PublicUserProfileResponse {
     notesVisibility: VisibilityMode;
     connectionsVisibility: VisibilityMode;
     createdAt: string;
+    telegramLinked?: boolean;
     flairBadge?: FlairBadgeDTO | null;
   };
   counts: {
@@ -783,6 +786,7 @@ export interface ConversationPeer {
   bio: string;
   online: boolean;
   lastSeenAt: string | null;
+  telegramLinked?: boolean;
   flairBadge?: FlairBadgeDTO | null;
 }
 

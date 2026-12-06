@@ -33,7 +33,7 @@ import type {
 } from '../types';
 import { AvatarCropModal } from '../components/AvatarCropModal';
 import { OwnerBadgeShelf, PublicBadgeShelf } from '../components/BadgeShelf';
-import { FlairBadge } from '../components/FlairBadge';
+import { UserNameBadges } from '../components/FlairBadge';
 import { ProfileFolderSection } from '../components/ProfileFolderSection';
 
 type ProfileTab = 'songs' | 'releases' | 'friends' | 'followers' | 'following' | 'search';
@@ -300,7 +300,7 @@ export function ProfilePage() {
               >
                 {person.displayName}
               </Link>
-              <FlairBadge flair={person.flairBadge} size="xs" />
+              <UserNameBadges telegramLinked={person.telegramLinked} flair={person.flairBadge} size="xs" />
               <span className="font-mono-num text-[11px] text-[#6b7280] truncate">
                 @{person.slug}
               </span>
@@ -405,7 +405,10 @@ export function ProfilePage() {
               <h1 className="font-display text-xl sm:text-3xl font-bold text-[#f3efe6] break-words">
                 {profile.displayName}
               </h1>
-              <FlairBadge flair={myBadges?.flairBadge || profile.flairBadge} />
+              <UserNameBadges
+                telegramLinked={Boolean(user?.telegramLinked || profile.telegramLinked)}
+                flair={myBadges?.flairBadge || profile.flairBadge}
+              />
               <button
                 type="button"
                 onClick={async () => {

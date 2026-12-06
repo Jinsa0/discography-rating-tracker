@@ -328,9 +328,46 @@ input[type='number'].no-spinner {
   .animate-disc-1,
   .animate-disc-2,
   .animate-disc-3,
-  .animate-auth-card {
+  .animate-auth-card,
+  .badge-diamond-shimmer,
+  .badge-secret-aura {
     animation: none;
   }
+}
+
+@keyframes badge-diamond-shimmer {
+  0% {
+    transform: translateX(-140%) skewX(-22deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.55;
+  }
+  55% {
+    transform: translateX(240%) skewX(-22deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(240%) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+@keyframes badge-secret-aura {
+  0%, 100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+
+.badge-diamond-shimmer {
+  animation: badge-diamond-shimmer 3.8s ease-in-out infinite;
+}
+
+.badge-secret-aura {
+  animation: badge-secret-aura 2.8s ease-in-out infinite;
 }
 
 @keyframes authSlideDrop {

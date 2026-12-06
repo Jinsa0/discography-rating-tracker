@@ -303,6 +303,7 @@ export async function createAndPushNotification(
         iFollow: rel.iFollow,
         followsMe: rel.followsMe,
         isFriend: rel.isFriend,
+        telegramLinked: Boolean(actor.telegramLinked),
         createdAt: actor.createdAt,
       },
     },
