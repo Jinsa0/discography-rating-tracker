@@ -51,13 +51,14 @@ export function FlairBadge({
 
   const title = lang === 'uk' ? flair.titleUk : flair.titleEn;
   const tierLabel = flair.tier.charAt(0).toUpperCase() + flair.tier.slice(1);
-  const boxClass = size === 'xs' ? 'w-[18px] h-[18px] rounded-md' : 'w-5 h-5 rounded-lg';
+  const boxClass = size === 'xs' ? 'w-[18px] h-[18px]' : 'w-5 h-5';
 
   return (
     <Tooltip content={`${title} (${tierLabel})`} position="top">
       <span
         aria-label={title}
-        className={`inline-flex items-center justify-center border p-0 overflow-hidden bg-[#0f1117] shrink-0 align-middle ${boxClass} ${
+        style={{ backgroundColor: '#0b0c10' }}
+        className={`inline-flex items-center justify-center rounded-full border p-0 overflow-hidden shrink-0 align-middle ${boxClass} ${
           FLAIR_TIER_CLASSES[flair.tier] || FLAIR_TIER_CLASSES.default
         }`}
       >

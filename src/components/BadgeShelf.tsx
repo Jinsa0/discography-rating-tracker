@@ -10,91 +10,70 @@ import {
 } from 'lucide-react';
 import { api } from '../api';
 import { usePreferences } from '../context/PreferencesContext';
-import type { BadgeTier, MyBadgesResponse, UnlockedBadge } from '../types';
+import type { MyBadgesResponse, UnlockedBadge } from '../types';
+import { BadgeInspectModal } from './BadgeInspectModal';
 import {
-  BadgeCardOrnaments,
   BadgeMedallionFrame,
   BadgeTierProgressBar,
+  getTierVisual,
 } from './BadgeTierFrame';
-import { Tooltip } from './Tooltip';
-
-export const TIER_STYLES: Record<BadgeTier, string> = {
-  bronze: 'bg-[#cd7f32]/12 border-[#cd7f32]/40 text-[#e6a468]',
-  silver: 'bg-[#94a3b8]/12 border-[#cbd5e1]/45 text-[#e2e8f0]',
-  gold: 'bg-[#e09f5a]/14 border-[#e09f5a]/55 text-[#f3c969] shadow-[0_0_16px_rgba(224,159,90,0.2)]',
-  diamond:
-    'bg-[#38bdf8]/14 border-[#7dd3fc]/60 text-[#bae6fd] shadow-[0_0_18px_rgba(56,189,248,0.28)]',
-  secret:
-    'bg-[#a855f7]/14 border-[#c084fc]/55 text-[#e9d5ff] shadow-[0_0_18px_rgba(168,85,247,0.28)]',
-  default: 'bg-[#38bdf8]/10 border-[#38bdf8]/40 text-[#7dd3fc]',
-};
-
-function getTierLabel(tier: BadgeTier, lang: 'uk' | 'en'): string {
-  switch (tier) {
-    case 'bronze':
-      return lang === 'uk' ? 'Бронза I' : 'Bronze I';
-    case 'silver':
-      return lang === 'uk' ? 'Срібло II' : 'Silver II';
-    case 'gold':
-      return lang === 'uk' ? 'Золото III' : 'Gold III';
-    case 'diamond':
-      return 'MAX · Diamond IV';
-    case 'secret':
-      return 'SECRET';
-    case 'default':
-    default:
-      return 'Telegram';
-  }
-}
 
 interface PublicBadgeShelfProps {
   badges: UnlockedBadge[];
 }
 
 /**
- * Public showcase shelf on UserProfilePage.
+ * Public Apple Awards medallion showcase on UserProfilePage.
  * Strict secrecy: renders nothing when there are 0 showcase badges.
  */
 export function PublicBadgeShelf({ badges }: PublicBadgeShelfProps) {
   const { lang, t } = usePreferences();
+  const [inspectingBadge, setInspectingBadge] = useState<UnlockedBadge | null>(null);
+
   if (!badges || badges.length === 0) return null;
 
   return (
-    <section className="rounded-2xl bg-[#13151c] border border-white/[0.08] p-4 sm:p-5 space-y-3.5">
+    <section className="rounded-2xl bg-[#13151c] border border-white/[0.08] p-4 sm:p-6 space-y-5">
       <div className="flex items-center gap-2">
         <Trophy className="w-4 h-4 text-[#e09f5a]" />
         <h2 className="font-display text-sm sm:text-base font-bold text-[#f3efe6]">
           {t.badgesShelfTitle}
         </h2>
       </div>
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 sm:gap-3">
+
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-6">
         {badges.map((badge) => {
           const title = lang === 'uk' ? badge.titleUk : badge.titleEn;
-          const reason = lang === 'uk' ? badge.reasonUk : badge.reasonEn;
-          const tierTxt = getTierLabel(badge.tier, lang);
+          const visual = getTierVisual(badge.tier);
+          const tierTxt = lang === 'uk' ? visual.labelUk : visual.labelEn;
+
           return (
-            <Tooltip key={badge.key} content={reason}>
-              <div
-                className={`relative rounded-2xl border p-3 flex flex-col items-center text-center gap-2 select-none overflow-hidden ${
-                  TIER_STYLES[badge.tier]
-                }`}
-              >
-                <BadgeCardOrnaments tier={badge.tier} />
-                <BadgeMedallionFrame icon={badge.icon} tier={badge.tier} size="md" />
-                <div className="min-w-0 w-full space-y-0.5 relative z-10">
-                  <div className="text-xs font-bold leading-snug break-words">{title}</div>
-                  <div className="text-[10px] opacity-80 flex items-center justify-center gap-1 flex-wrap">
-                    <span>{tierTxt}</span>
-                    {typeof badge.rarityPercent === 'number' && (
-                      <span className="font-mono-num opacity-85">· {badge.rarityPercent}%</span>
-                    )}
-                  </div>
+            <button
+              key={badge.key}
+              type="button"
+              onClick={() => setInspectingBadge(badge)}
+              className="badge-medallion-item group w-full flex flex-col items-center text-center gap-2.5 cursor-pointer bg-transparent border-0 p-1 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e09f5a]/60"
+            >
+              <BadgeMedallionFrame icon={badge.icon} tier={badge.tier} size="showcase" />
+              <div className="min-w-0 w-full space-y-0.5 pt-0.5">
+                <div className="text-xs font-semibold text-[#f3efe6] truncate group-hover:text-[#e09f5a] transition-colors">
+                  {title}
+                </div>
+                <div className="text-[11px] text-[#9ca3af] font-mono-num truncate">
+                  {tierTxt}
+                  {typeof badge.rarityPercent === 'number' ? ` · ${badge.rarityPercent}%` : ''}
                 </div>
               </div>
-            </Tooltip>
+            </button>
           );
         })}
       </div>
+
+      <BadgeInspectModal
+        badge={inspectingBadge}
+        isOwner={false}
+        onClose={() => setInspectingBadge(null)}
+      />
     </section>
   );
 }
@@ -108,7 +87,7 @@ interface OwnerBadgeShelfProps {
 }
 
 /**
- * Own profile shelf + Badges 2.1 medallion showcase, 4-segment progress, rarity, and flair configurator.
+ * Own profile Apple Awards medallion showcase + interactive inspector + showcase/flair configurator.
  */
 export function OwnerBadgeShelf({
   data,
@@ -124,6 +103,7 @@ export function OwnerBadgeShelf({
   const [saving, setSaving] = useState(false);
   const [flairBusy, setFlairBusy] = useState<string | null>(null);
   const [savedToast, setSavedToast] = useState(false);
+  const [inspectingKey, setInspectingKey] = useState<string | null>(null);
 
   const configuring = externalConfigOpen !== undefined ? externalConfigOpen : internalConfig;
   const setConfiguring = (next: boolean) => {
@@ -144,6 +124,13 @@ export function OwnerBadgeShelf({
   if (!data) return null;
   const inventory = data.allBadges && data.allBadges.length > 0 ? data.allBadges : data.unlocked;
   if (!data.hasAny && inventory.length === 0) return null;
+
+  const inspectingBadge =
+    inspectingKey !== null
+      ? inventory.find((b) => b.key === inspectingKey) ||
+        data.showcase.find((b) => b.key === inspectingKey) ||
+        null
+      : null;
 
   const openConfig = () => {
     setSelectedKeys(data.showcaseKeys);
@@ -186,7 +173,7 @@ export function OwnerBadgeShelf({
   };
 
   return (
-    <section className="rounded-2xl bg-[#13151c] border border-white/[0.08] p-4 sm:p-5 space-y-3.5">
+    <section className="rounded-2xl bg-[#13151c] border border-white/[0.08] p-4 sm:p-6 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <Trophy className="w-4 h-4 text-[#e09f5a] shrink-0" />
@@ -226,53 +213,49 @@ export function OwnerBadgeShelf({
 
       {!configuring ? (
         data.showcase.length > 0 ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 sm:gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-6">
             {data.showcase.map((badge) => {
               const title = lang === 'uk' ? badge.titleUk : badge.titleEn;
-              const reason = lang === 'uk' ? badge.reasonUk : badge.reasonEn;
               const isFlair = data.flairKey === badge.key;
+              const visual = getTierVisual(badge.tier);
+              const tierTxt = lang === 'uk' ? visual.labelUk : visual.labelEn;
+
               return (
-                <Tooltip key={badge.key} content={reason}>
-                  <div
-                    className={`relative rounded-2xl border p-3 flex flex-col items-center text-center gap-2 select-none overflow-hidden ${
-                      data.showBadges
-                        ? TIER_STYLES[badge.tier]
-                        : 'bg-white/[0.04] border-white/10 text-[#9ca3af] opacity-70'
-                    }`}
-                  >
-                    <BadgeCardOrnaments tier={badge.tier} locked={!data.showBadges} />
-                    {isFlair && (
-                      <span
-                        title={lang === 'uk' ? 'Головний бейдж (Flair)' : 'Active Flair'}
-                        className="absolute top-2 right-2 z-10 w-5 h-5 rounded-full bg-[#e09f5a]/20 border border-[#e09f5a]/50 text-[#e09f5a] flex items-center justify-center"
-                      >
-                        <Sparkles className="w-3 h-3" />
-                      </span>
-                    )}
-                    <BadgeMedallionFrame icon={badge.icon} tier={badge.tier} size="md" />
-                    <div className="min-w-0 w-full space-y-0.5 relative z-10">
-                      <div className="text-xs font-bold leading-snug break-words">{title}</div>
-                      <div className="text-[10px] opacity-80 flex items-center justify-center gap-1 flex-wrap">
-                        <span>{getTierLabel(badge.tier, lang)}</span>
-                        {typeof badge.rarityPercent === 'number' && (
-                          <span className="font-mono-num opacity-85">· {badge.rarityPercent}%</span>
-                        )}
-                      </div>
+                <button
+                  key={badge.key}
+                  type="button"
+                  onClick={() => setInspectingKey(badge.key)}
+                  className="badge-medallion-item group w-full flex flex-col items-center text-center gap-2.5 cursor-pointer bg-transparent border-0 p-1 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e09f5a]/60"
+                >
+                  <BadgeMedallionFrame
+                    icon={badge.icon}
+                    tier={badge.tier}
+                    size="showcase"
+                    isFlair={isFlair}
+                    muted={!data.showBadges}
+                  />
+                  <div className="min-w-0 w-full space-y-0.5 pt-0.5">
+                    <div className="text-xs font-semibold text-[#f3efe6] truncate group-hover:text-[#e09f5a] transition-colors">
+                      {title}
+                    </div>
+                    <div className="text-[11px] text-[#9ca3af] font-mono-num truncate">
+                      {tierTxt}
+                      {typeof badge.rarityPercent === 'number' ? ` · ${badge.rarityPercent}%` : ''}
                     </div>
                   </div>
-                </Tooltip>
+                </button>
               );
             })}
           </div>
         ) : (
           <p className="text-xs text-[#9ca3af]">
             {lang === 'uk'
-              ? 'Відкривайте досягнення за оцінки, дуелі та активність — натисніть «Налаштувати», щоб побачити прогрес.'
-              : 'Unlock badges by rating tracks, winning duels, and engaging — click Configure to inspect your progress.'}
+              ? 'Відкривайте досягнення за оцінки, дуелі та активність — у меню профілю можна налаштувати вітрину.'
+              : 'Unlock badges by rating tracks, winning duels, and engaging — configure your showcase from the profile menu.'}
           </p>
         )
       ) : (
-        <div className="space-y-4 pt-1 border-t border-white/[0.06]">
+        <div className="space-y-4 pt-2 border-t border-white/[0.06]">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <label className="inline-flex items-center gap-2 text-xs sm:text-sm text-[#f3efe6] cursor-pointer select-none">
               <input
@@ -297,46 +280,63 @@ export function OwnerBadgeShelf({
               const isFlair = isUnlocked && data.flairKey === badge.key;
               const disabledShowcase =
                 !isUnlocked || (!selected && selectedKeys.length >= data.maxShowcase);
+              const visual = getTierVisual(badge.tier);
+              const tierTxt = isUnlocked
+                ? lang === 'uk'
+                  ? visual.labelUk
+                  : visual.labelEn
+                : lang === 'uk'
+                  ? 'Закрито'
+                  : 'Locked';
 
               return (
                 <div
                   key={badge.key}
-                  className={`relative rounded-2xl p-3.5 border transition-all flex flex-col justify-between gap-2.5 overflow-hidden ${
+                  className={`rounded-2xl p-3.5 border transition-all flex flex-col justify-between gap-3 ${
                     !isUnlocked
                       ? 'bg-[#0b0c10]/55 border-white/[0.07] text-[#9ca3af]'
                       : selected
-                        ? `${TIER_STYLES[badge.tier]} ring-1 ring-white/25`
-                        : 'bg-[#0b0c10]/70 border-white/[0.08] text-[#d1d5db]'
+                        ? 'bg-[#0b0c10]/85 border-[#e09f5a]/55 text-[#f3efe6]'
+                        : 'bg-[#0b0c10]/70 border-white/[0.08] text-[#f3efe6]'
                   }`}
                 >
-                  <BadgeCardOrnaments tier={badge.tier} locked={!isUnlocked} />
-
-                  <div className="relative z-10 flex items-start gap-3">
-                    <BadgeMedallionFrame
-                      icon={badge.icon}
-                      tier={badge.tier}
-                      size="inv"
-                      locked={!isUnlocked}
-                    />
-                    <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="flex items-start gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setInspectingKey(badge.key)}
+                      title={lang === 'uk' ? 'Оглянути бейдж' : 'Inspect badge'}
+                      className="badge-medallion-item shrink-0 bg-transparent border-0 p-0 cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e09f5a]/60"
+                    >
+                      <BadgeMedallionFrame
+                        icon={badge.icon}
+                        tier={badge.tier}
+                        size="inv"
+                        locked={!isUnlocked}
+                        isFlair={isFlair}
+                        floating={false}
+                      />
+                    </button>
+                    <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex items-start justify-between gap-1.5">
-                        <span className="text-xs font-bold leading-snug break-words">{title}</span>
+                        <button
+                          type="button"
+                          onClick={() => setInspectingKey(badge.key)}
+                          className="text-xs font-bold leading-snug break-words text-left hover:text-[#e09f5a] transition-colors cursor-pointer bg-transparent border-0 p-0"
+                        >
+                          {title}
+                        </button>
                         <span className="text-[10px] font-semibold opacity-80 shrink-0">
-                          {isUnlocked
-                            ? getTierLabel(badge.tier, lang)
-                            : lang === 'uk'
-                              ? 'Закрито'
-                              : 'Locked'}
+                          {tierTxt}
                         </span>
                       </div>
-                      <div className="text-[11px] opacity-80 leading-snug">{reason}</div>
+                      <div className="text-[11px] text-[#9ca3af] leading-snug">{reason}</div>
                       <BadgeTierProgressBar badge={badge} />
                     </div>
                   </div>
 
-                  <div className="relative z-10 flex items-center justify-between gap-2 pt-1.5 border-t border-white/[0.06]">
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/[0.06]">
                     {typeof badge.rarityPercent === 'number' ? (
-                      <span className="text-[10px] font-mono-num opacity-75 inline-flex items-center gap-1">
+                      <span className="text-[10px] font-mono-num text-[#9ca3af] inline-flex items-center gap-1">
                         <Users className="w-3 h-3" />
                         <span>{badge.rarityPercent}%</span>
                       </span>
@@ -358,7 +358,7 @@ export function OwnerBadgeShelf({
                           className={`px-2 py-0.5 rounded-lg text-[10px] font-semibold border inline-flex items-center gap-1 cursor-pointer transition-colors ${
                             isFlair
                               ? 'bg-[#e09f5a] text-[#0b0c10] border-[#e09f5a]'
-                              : 'bg-white/[0.05] hover:bg-white/[0.12] border-white/15 text-current'
+                              : 'bg-white/[0.05] hover:bg-white/[0.12] border-white/15 text-[#f3efe6]'
                           }`}
                         >
                           {flairBusy === badge.key ? (
@@ -375,8 +375,8 @@ export function OwnerBadgeShelf({
                           onClick={() => toggleBadge(badge.key)}
                           className={`px-2 py-0.5 rounded-lg text-[10px] font-semibold border inline-flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition-colors ${
                             selected
-                              ? 'bg-white/20 border-white/40 text-current'
-                              : 'bg-white/[0.05] hover:bg-white/[0.12] border-white/15 text-current'
+                              ? 'bg-[#5fb38e]/20 border-[#5fb38e]/45 text-[#5fb38e]'
+                              : 'bg-white/[0.05] hover:bg-white/[0.12] border-white/15 text-[#f3efe6]'
                           }`}
                         >
                           {selected && <Check className="w-2.5 h-2.5" />}
@@ -411,6 +411,15 @@ export function OwnerBadgeShelf({
           </div>
         </div>
       )}
+
+      <BadgeInspectModal
+        badge={inspectingBadge}
+        isOwner
+        isFlair={Boolean(inspectingBadge && data.flairKey === inspectingBadge.key)}
+        flairBusy={Boolean(inspectingBadge && flairBusy === inspectingBadge.key)}
+        onToggleFlair={handleToggleFlair}
+        onClose={() => setInspectingKey(null)}
+      />
     </section>
   );
 }

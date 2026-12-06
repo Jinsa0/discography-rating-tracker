@@ -407,7 +407,7 @@ export function ProfilePage() {
               </h1>
               <UserNameBadges
                 telegramLinked={Boolean(user?.telegramLinked || profile.telegramLinked)}
-                flair={myBadges?.flairBadge || profile.flairBadge}
+                flair={myBadges !== null ? myBadges.flairBadge : profile.flairBadge}
               />
               <button
                 type="button"
