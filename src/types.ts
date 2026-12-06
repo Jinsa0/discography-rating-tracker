@@ -483,6 +483,7 @@ export interface PublicUserCard {
   followsMe: boolean;
   isFriend: boolean;
   createdAt: string;
+  flairBadge?: FlairBadgeDTO | null;
 }
 
 export interface PrivacySettings {
@@ -509,6 +510,7 @@ export interface RatingCommentAuthor {
   slug: string;
   displayName: string;
   avatarUrl: string | null;
+  flairBadge?: FlairBadgeDTO | null;
 }
 
 export interface RatingCommentReplySnippet {
@@ -644,6 +646,7 @@ export interface PublicUserProfileResponse {
     notesVisibility: VisibilityMode;
     connectionsVisibility: VisibilityMode;
     createdAt: string;
+    flairBadge?: FlairBadgeDTO | null;
   };
   counts: {
     friends: number;
@@ -780,6 +783,7 @@ export interface ConversationPeer {
   bio: string;
   online: boolean;
   lastSeenAt: string | null;
+  flairBadge?: FlairBadgeDTO | null;
 }
 
 export interface ConversationSummaryDTO {
@@ -969,22 +973,116 @@ export interface UserCompareResponse {
   biggestClashes?: UserCompareTrack[];
 }
 
+export type BadgeTier = 'bronze' | 'silver' | 'gold' | 'diamond' | 'secret' | 'default';
+
+export interface FlairBadgeDTO {
+  key: string;
+  icon: UnlockedBadge['icon'];
+  tier: BadgeTier;
+  titleUk: string;
+  titleEn: string;
+}
+
 export interface UnlockedBadge {
   key: string;
   category: 'discography' | 'album' | 'activity' | 'milestone';
-  icon: 'crown' | 'flame' | 'gem' | 'zap' | 'refresh' | 'clock' | 'swords' | 'feather' | 'trophy';
-  tier: 'bronze' | 'silver' | 'gold' | 'platinum';
+  icon:
+    | 'track_rater'
+    | 'album_collector'
+    | 'artist_explorer'
+    | 'perfectionist_100'
+    | 'album_closer'
+    | 'discography_master'
+    | 'music_critic'
+    | 'duelist'
+    | 'curator'
+    | 'social_circle'
+    | 'commentator'
+    | 'bot_linked'
+    | 'night_owl'
+    | 'early_bird'
+    | 'harsh_judge'
+    | 'superfan'
+    | 'crown'
+    | 'flame'
+    | 'gem'
+    | 'zap'
+    | 'refresh'
+    | 'clock'
+    | 'swords'
+    | 'feather'
+    | 'trophy';
+  tier: BadgeTier;
   titleUk: string;
   titleEn: string;
   reasonUk: string;
   reasonEn: string;
+  unlocked?: boolean;
+  isSecret?: boolean;
+  isDefault?: boolean;
+  progressCurrent?: number;
+  progressTarget?: number | null;
+  nextTier?: 'bronze' | 'silver' | 'gold' | 'diamond' | null;
+  rarityPercent?: number;
 }
 
 export interface MyBadgesResponse {
   unlocked: UnlockedBadge[];
+  allBadges?: UnlockedBadge[];
   showcase: UnlockedBadge[];
   showcaseKeys: string[];
+  flairKey?: string | null;
+  flairBadge?: FlairBadgeDTO | null;
   showBadges: boolean;
   maxShowcase: number;
   hasAny: boolean;
+}
+
+export type FolderScope = 'song' | 'release';
+export type FolderKind = 'custom' | 'template';
+export type FolderTemplateType = 'top' | 'recent' | 'listen_later' | 'with_notes';
+
+export interface ListenLaterTargetItem {
+  id: number;
+  title: string;
+  artistName: string;
+  coverUrl: string | null;
+  releaseSlug?: string | null;
+  releaseTitle?: string | null;
+  releaseYear: number | null;
+  category: string;
+  durationMs: number | null;
+}
+
+export interface UserFolderDTO {
+  id: number;
+  scope: FolderScope;
+  name: string;
+  icon: string;
+  color: string;
+  kind: FolderKind;
+  templateType: FolderTemplateType | null;
+  itemLimit: number | null;
+  sortOrder: number;
+  itemIds: number[];
+  pins: number[];
+  listenLaterItems?: ListenLaterTargetItem[];
+}
+
+export interface FoldersResponse {
+  folders: UserFolderDTO[];
+  generalPins: number[];
+  maxPins: number;
+}
+
+export interface UnratedTargetOption {
+  id: number;
+  title: string;
+  artistName: string;
+  coverUrl: string | null;
+  releaseSlug?: string | null;
+  releaseTitle: string | null;
+  releaseYear: number | null;
+  category: string;
+  durationMs: number | null;
 }

@@ -25,9 +25,7 @@ import {
 import { api } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { usePreferences } from '../context/PreferencesContext';
-import { CATEGORY_LABELS } from '../i18n/translations';
 import type {
-  Category,
   MyBadgesResponse,
   PublicUserCard,
   PublicUserProfileResponse,
@@ -35,14 +33,14 @@ import type {
 } from '../types';
 import { AvatarCropModal } from '../components/AvatarCropModal';
 import { OwnerBadgeShelf, PublicBadgeShelf } from '../components/BadgeShelf';
-import { ProfileRatingsView } from '../components/ProfileRatingsView';
-import { RatingInteractions } from '../components/RatingInteractions';
+import { FlairBadge } from '../components/FlairBadge';
+import { ProfileFolderSection } from '../components/ProfileFolderSection';
 
 type ProfileTab = 'songs' | 'releases' | 'friends' | 'followers' | 'following' | 'search';
 
 export function ProfilePage() {
   const { user, refreshMe } = useAuth();
-  const { t, lang } = usePreferences();
+  const { t } = usePreferences();
   const navigate = useNavigate();
 
   const [profileData, setProfileData] = useState<PublicUserProfileResponse | null>(null);
@@ -302,6 +300,7 @@ export function ProfilePage() {
               >
                 {person.displayName}
               </Link>
+              <FlairBadge flair={person.flairBadge} size="xs" />
               <span className="font-mono-num text-[11px] text-[#6b7280] truncate">
                 @{person.slug}
               </span>
@@ -406,6 +405,7 @@ export function ProfilePage() {
               <h1 className="font-display text-xl sm:text-3xl font-bold text-[#f3efe6] break-words">
                 {profile.displayName}
               </h1>
+              <FlairBadge flair={myBadges?.flairBadge || profile.flairBadge} />
               <button
                 type="button"
                 onClick={async () => {
@@ -689,91 +689,27 @@ export function ProfilePage() {
         </div>
 
         {tab === 'songs' ? (
-          filteredSongs.length === 0 ? (
-            <div className="rounded-2xl bg-[#13151c] border border-white/[0.07] p-8 text-center text-sm text-[#9ca3af]">
-              {t.noSharedItems}
-            </div>
-          ) : (
-            <ProfileRatingsView
-              ownerId={profile.id}
-              songs={filteredSongs}
-              releases={ratedReleases}
-              canViewRatings
-              canViewNotes
-            />
-          )
+          <ProfileFolderSection
+            ownerId={profile.id}
+            scope="song"
+            isOwner={!guestPreview}
+            notesVisibility={profile.notesVisibility}
+            canViewRatings
+            canViewNotes
+            songs={filteredSongs}
+            releases={ratedReleases}
+          />
         ) : tab === 'releases' ? (
-          filteredReleases.length === 0 ? (
-            <div className="rounded-2xl bg-[#13151c] border border-white/[0.07] p-8 text-center text-sm text-[#9ca3af]">
-              {t.noSharedItems}
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-              {filteredReleases.map((r) => (
-                <div
-                  key={r.id}
-                  className="rounded-2xl bg-[#13151c] border border-white/[0.07] p-4 flex flex-col gap-3"
-                >
-                  <div className="flex items-start gap-3.5">
-                    {r.cover_url ? (
-                      <img
-                        src={r.cover_url}
-                        alt={r.title}
-                        className="w-16 h-16 rounded-xl object-cover shrink-0 border border-white/10"
-                      />
-                    ) : (
-                      <div className="w-16 h-16 rounded-xl bg-[#1a1d27] flex items-center justify-center shrink-0">
-                        <Disc3 className="w-7 h-7 text-[#4b5563]" />
-                      </div>
-                    )}
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] text-[#e09f5a] font-semibold">
-                          {r.artist_name}
-                        </span>
-                        {r.rating !== null && (
-                          <span className="px-2 py-0.5 rounded-lg bg-[#e09f5a]/15 border border-[#e09f5a]/30 font-mono-num text-xs font-bold text-[#e09f5a]">
-                            {r.rating}
-                          </span>
-                        )}
-                      </div>
-                      <Link
-                        to={`/releases/${r.slug}`}
-                        className="font-semibold text-sm text-[#f3efe6] hover:text-[#e09f5a] truncate block"
-                      >
-                        {r.title}
-                      </Link>
-                      <div className="text-[11px] text-[#9ca3af]">
-                        {CATEGORY_LABELS[lang][r.category as Category] || r.category}
-                        {r.release_year ? ` · ${r.release_year}` : ''}
-                      </div>
-                      {r.best_song_title && (
-                        <div className="text-[11px] text-[#5fb38e] inline-flex items-center gap-1 pt-0.5">
-                          <Trophy className="w-3 h-3 shrink-0" />
-                          <span>{r.best_song_title}</span>
-                        </div>
-                      )}
-                      {r.note && (
-                        <p className="text-xs text-[#d1d5db] bg-[#0b0c10]/60 border border-white/[0.06] rounded-lg p-2 whitespace-pre-wrap mt-1">
-                          {r.note}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                  {r.rating !== null && (
-                    <RatingInteractions
-                      ownerId={profile.id}
-                      targetType="release"
-                      targetId={r.id}
-                      initialReactions={r.reactions || []}
-                      initialCommentCount={r.commentCount || 0}
-                      inlineCompact
-                    />
-                  )}
-                </div>
-              ))}
-            </div>
-          )
+          <ProfileFolderSection
+            ownerId={profile.id}
+            scope="release"
+            isOwner={!guestPreview}
+            notesVisibility={profile.notesVisibility}
+            canViewRatings
+            canViewNotes
+            songs={filteredSongs}
+            releases={filteredReleases}
+          />
         ) : tab === 'search' ? (
           searching ? (
             <div className="py-8 flex justify-center">

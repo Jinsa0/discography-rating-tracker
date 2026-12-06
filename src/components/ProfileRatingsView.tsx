@@ -1,20 +1,23 @@
 import { useMemo, useState } from 'react';
 import {
+  Check,
   ChevronDown,
   ChevronRight,
   Disc3,
   ExternalLink,
   FolderKanban,
+  FolderPlus,
   List,
   MessageSquare,
   Music2,
+  Pin,
   Trophy,
   Users,
 } from 'lucide-react';
 import { usePreferences } from '../context/PreferencesContext';
 import { CATEGORY_LABELS } from '../i18n/translations';
 import { formatRelativeRatedAt } from '../utils/formatRelativeTime';
-import type { Category, PublicRatedRelease, PublicRatedSong } from '../types';
+import type { Category, PublicRatedRelease, PublicRatedSong, UserFolderDTO } from '../types';
 import { RatingInteractions } from './RatingInteractions';
 
 export type ProfileSortMode = 'score_desc' | 'rated_at_desc' | 'title_asc';
@@ -28,6 +31,11 @@ interface ProfileRatingsViewProps {
   canViewNotes: boolean;
   showReleasesSummary?: boolean;
   searchQuery?: string;
+  isOwner?: boolean;
+  pinnedIds?: number[];
+  customFolders?: UserFolderDTO[];
+  onTogglePin?: (songId: number) => void;
+  onToggleFolderItem?: (folderId: number, songId: number, inFolder: boolean) => void;
 }
 
 interface AlbumGroup {
@@ -52,6 +60,11 @@ export function ProfileRatingsView({
   canViewRatings,
   canViewNotes,
   searchQuery = '',
+  isOwner = false,
+  pinnedIds = [],
+  customFolders = [],
+  onTogglePin,
+  onToggleFolderItem,
 }: ProfileRatingsViewProps) {
   const { t, lang } = usePreferences();
   const [sortBy, setSortBy] = useState<ProfileSortMode>('score_desc');
@@ -62,6 +75,7 @@ export function ProfileRatingsView({
   const [standaloneOnly, setStandaloneOnly] = useState(false);
   const [expandedKeys, setExpandedKeys] = useState<Set<string>>(() => new Set());
   const [expandedArtists, setExpandedArtists] = useState<Set<string>>(() => new Set());
+  const [openFolderMenuSongId, setOpenFolderMenuSongId] = useState<number | null>(null);
 
   const releaseById = useMemo(() => {
     const map = new Map<number, PublicRatedRelease>();
@@ -320,7 +334,64 @@ export function ProfileRatingsView({
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0 relative">
+            {isOwner && onTogglePin && (
+              <button
+                type="button"
+                onClick={() => onTogglePin(song.id)}
+                title={
+                  pinnedIds.includes(song.id)
+                    ? lang === 'uk'
+                      ? 'Відкріпити'
+                      : 'Unpin'
+                    : lang === 'uk'
+                      ? 'Закріпити'
+                      : 'Pin'
+                }
+                className={`w-7 h-7 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
+                  pinnedIds.includes(song.id)
+                    ? 'bg-[#e09f5a]/20 border-[#e09f5a]/50 text-[#e09f5a]'
+                    : 'bg-white/[0.04] hover:bg-white/10 border-white/10 text-[#9ca3af] hover:text-[#f3efe6]'
+                }`}
+              >
+                <Pin className="w-3.5 h-3.5" />
+              </button>
+            )}
+            {isOwner && customFolders.length > 0 && onToggleFolderItem && (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setOpenFolderMenuSongId((prev) => (prev === song.id ? null : song.id))
+                  }
+                  title={lang === 'uk' ? 'Додати в папку' : 'Add to folder'}
+                  className="w-7 h-7 rounded-lg bg-white/[0.04] hover:bg-white/10 border border-white/10 text-[#9ca3af] hover:text-[#f3efe6] flex items-center justify-center cursor-pointer"
+                >
+                  <FolderPlus className="w-3.5 h-3.5" />
+                </button>
+                {openFolderMenuSongId === song.id && (
+                  <div className="absolute right-0 top-full mt-1 z-30 w-48 rounded-xl bg-[#13151c] border border-white/15 shadow-2xl p-1.5 space-y-0.5">
+                    {customFolders.map((f) => {
+                      const inFolder = f.itemIds.includes(song.id);
+                      return (
+                        <button
+                          key={f.id}
+                          type="button"
+                          onClick={() => {
+                            onToggleFolderItem(f.id, song.id, inFolder);
+                            setOpenFolderMenuSongId(null);
+                          }}
+                          className="w-full px-2.5 py-1.5 rounded-lg text-xs text-left flex items-center justify-between gap-2 text-[#f3efe6] hover:bg-white/10 cursor-pointer"
+                        >
+                          <span className="truncate">{f.name}</span>
+                          {inFolder && <Check className="w-3.5 h-3.5 text-[#5fb38e] shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
             {canViewRatings && song.rating !== null && (
               <span className="font-mono-num text-xs font-bold px-2 py-0.5 rounded-lg bg-[#5fb38e]/15 text-[#5fb38e] border border-[#5fb38e]/30">
                 {song.rating}/100

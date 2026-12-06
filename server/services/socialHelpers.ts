@@ -1,6 +1,7 @@
 import type express from 'express';
 import type { Db } from '../db.ts';
 import type { UserDTO, VisibilityMode } from '../types.ts';
+import { isUserActiveInChat } from '../ws.ts';
 import { sendTelegramNotification } from './telegramBot.ts';
 
 export const REACTION_KEYS = [
@@ -308,18 +309,22 @@ export async function createAndPushNotification(
   });
 
   if (type === 'new_message') {
-    void sendTelegramNotification(db, recipientId, 'dm', {
-      kind: 'dm',
-      actorName: actor.displayName,
-      preview: typeof metadata?.preview === 'string' ? metadata.preview : '',
-    });
+    if (!isUserActiveInChat(recipientId, actor.id)) {
+      void sendTelegramNotification(db, recipientId, 'dm', {
+        kind: 'dm',
+        actorName: actor.displayName,
+        preview: typeof metadata?.preview === 'string' ? metadata.preview : '',
+      });
+    }
   } else if (type === 'message_reaction') {
-    void sendTelegramNotification(db, recipientId, 'dm', {
-      kind: 'dm',
-      actorName: actor.displayName,
-      reactionEmoji: typeof metadata?.emoji === 'string' ? metadata.emoji : undefined,
-      preview: typeof metadata?.preview === 'string' ? metadata.preview : '',
-    });
+    if (!isUserActiveInChat(recipientId, actor.id)) {
+      void sendTelegramNotification(db, recipientId, 'dm', {
+        kind: 'dm',
+        actorName: actor.displayName,
+        reactionEmoji: typeof metadata?.emoji === 'string' ? metadata.emoji : undefined,
+        preview: typeof metadata?.preview === 'string' ? metadata.preview : '',
+      });
+    }
   } else if (type === 'new_follower' || type === 'became_friends') {
     void sendTelegramNotification(db, recipientId, 'social', {
       kind: 'social',

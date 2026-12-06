@@ -517,6 +517,45 @@ async function createSchema(db: Db): Promise<void> {
     );
     CREATE INDEX IF NOT EXISTS idx_password_reset_codes_user
       ON password_reset_codes(user_id, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS user_folders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      scope TEXT NOT NULL CHECK (scope IN ('song', 'release')),
+      name TEXT NOT NULL,
+      icon TEXT NOT NULL DEFAULT 'folder',
+      color TEXT NOT NULL DEFAULT '#e09f5a',
+      kind TEXT NOT NULL CHECK (kind IN ('custom', 'template')),
+      template_type TEXT CHECK (template_type IN ('top', 'recent', 'listen_later', 'with_notes')),
+      item_limit INTEGER,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_user_folders_user_scope
+      ON user_folders(user_id, scope, sort_order ASC, id ASC);
+
+    CREATE TABLE IF NOT EXISTS user_folder_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      folder_id INTEGER NOT NULL REFERENCES user_folders(id) ON DELETE CASCADE,
+      target_id INTEGER NOT NULL,
+      added_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(folder_id, target_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_user_folder_items_folder
+      ON user_folder_items(folder_id, added_at DESC);
+
+    CREATE TABLE IF NOT EXISTS user_pins (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      scope TEXT NOT NULL CHECK (scope IN ('song', 'release')),
+      folder_id INTEGER NOT NULL DEFAULT 0,
+      target_id INTEGER NOT NULL,
+      pin_order INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(user_id, scope, folder_id, target_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_user_pins_user_scope_folder
+      ON user_pins(user_id, scope, folder_id, pin_order ASC);
   `);
 
   // Migrate existing notifications table to include Stage 2/3 types and metadata_json
@@ -646,6 +685,9 @@ async function createSchema(db: Db): Promise<void> {
   }
   if (!colNames.has('telegram_last_digest_at')) {
     await db.exec('ALTER TABLE users ADD COLUMN telegram_last_digest_at TEXT;');
+  }
+  if (!colNames.has('flair_badge_key')) {
+    await db.exec('ALTER TABLE users ADD COLUMN flair_badge_key TEXT;');
   }
   await db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_slug ON users(slug);');
   await db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google_id ON users(google_id);');

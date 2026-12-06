@@ -9,6 +9,10 @@ import type {
   DirectMessageDTO,
   FilterMetaResponse,
   FilterState,
+  FolderKind,
+  FolderScope,
+  FolderTemplateType,
+  FoldersResponse,
   GlobalSearchResponse,
   GlobalStatsResponse,
   ImportJobStatus,
@@ -36,6 +40,8 @@ import type {
   TelegramNotifPrefs,
   UserCompareResponse,
   UserTag,
+  UnratedTargetOption,
+  UserFolderDTO,
 } from './types';
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
@@ -404,6 +410,68 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify({ showcaseKeys, showBadges }),
     }),
+  setFlairBadge: (flairKey: string | null) =>
+    request<MyBadgesResponse>('/api/me/badges/flair', {
+      method: 'PUT',
+      body: JSON.stringify({ flairKey }),
+    }),
+  getUserFolders: (idOrSlug: number | string, scope: FolderScope) =>
+    request<FoldersResponse>(
+      `/api/folders/users/${encodeURIComponent(String(idOrSlug))}?scope=${scope}`
+    ),
+  createFolder: (payload: {
+    scope: FolderScope;
+    name: string;
+    icon: string;
+    color: string;
+    kind: FolderKind;
+    templateType: FolderTemplateType | null;
+    itemLimit: number | null;
+  }) =>
+    request<{ folder: UserFolderDTO }>('/api/folders', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateFolder: (
+    folderId: number,
+    payload: { name: string; icon: string; color: string; itemLimit: number | null }
+  ) =>
+    request<{ ok: boolean }>(`/api/folders/${folderId}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  deleteFolder: (folderId: number) =>
+    request<{ ok: boolean }>(`/api/folders/${folderId}`, {
+      method: 'DELETE',
+    }),
+  reorderFolders: (scope: FolderScope, orderedIds: number[]) =>
+    request<{ ok: boolean }>('/api/folders/reorder', {
+      method: 'PUT',
+      body: JSON.stringify({ scope, orderedIds }),
+    }),
+  addFolderItem: (folderId: number, targetId: number) =>
+    request<{ ok: boolean }>(`/api/folders/${folderId}/items`, {
+      method: 'POST',
+      body: JSON.stringify({ targetId }),
+    }),
+  removeFolderItem: (folderId: number, targetId: number) =>
+    request<{ ok: boolean }>(`/api/folders/${folderId}/items/${targetId}`, {
+      method: 'DELETE',
+    }),
+  togglePin: (scope: FolderScope, folderId: number, targetId: number) =>
+    request<{ pinned: boolean; pins: number[] }>('/api/folders/pins/toggle', {
+      method: 'POST',
+      body: JSON.stringify({ scope, folderId, targetId }),
+    }),
+  reorderPins: (scope: FolderScope, folderId: number, orderedTargetIds: number[]) =>
+    request<{ ok: boolean }>('/api/folders/pins/reorder', {
+      method: 'PUT',
+      body: JSON.stringify({ scope, folderId, orderedTargetIds }),
+    }),
+  getMyUnrated: (scope: FolderScope, q = '') =>
+    request<{ items: UnratedTargetOption[] }>(
+      `/api/folders/me/unrated?scope=${scope}${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ''}`
+    ),
   getNotifications: () => request<NotificationsResponse>('/api/social/notifications'),
   markNotificationsRead: (id?: number) =>
     request<{ ok: boolean; unreadCount: number }>('/api/social/notifications/read', {

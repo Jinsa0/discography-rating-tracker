@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { usePreferences } from '../context/PreferencesContext';
 import type { RatingCommentDTO, ReactionKey, ReactionSummary } from '../types';
 import { ReactionBar } from './AppleEmoji';
+import { FlairBadge } from './FlairBadge';
 
 interface RatingInteractionsProps {
   ownerId: number;
@@ -243,6 +244,7 @@ export function RatingInteractions({
                           <span className="text-xs font-semibold text-[#f3efe6] truncate">
                             {c.author.displayName}
                           </span>
+                          <FlairBadge flair={c.author.flairBadge} size="xs" />
                           <span className="font-mono-num text-[10px] text-[#6b7280]">
                             @{c.author.slug}
                           </span>

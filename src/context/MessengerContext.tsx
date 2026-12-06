@@ -20,6 +20,7 @@ interface MessengerContextValue {
   lastSeenMap: Record<number, string>;
   refreshUnreadCount: () => Promise<void>;
   sendTyping: (peerId: number, isTyping: boolean) => void;
+  setChatActiveState: (inChat: boolean, peerId: number | null) => void;
   subscribeWs: (listener: (ev: WsServerEvent) => void) => () => void;
   seedPeerPresence: (peerId: number, online: boolean, lastSeenAt: string | null) => void;
 }
@@ -34,6 +35,10 @@ export function MessengerProvider({ children }: { children: React.ReactNode }) {
 
   const wsRef = useRef<WebSocket | null>(null);
   const listenersRef = useRef<Set<(ev: WsServerEvent) => void>>(new Set());
+  const chatStateRef = useRef<{ inChat: boolean; peerId: number | null }>({
+    inChat: false,
+    peerId: null,
+  });
 
   const refreshUnreadCount = useCallback(async () => {
     if (!user?.id) return;
@@ -84,6 +89,15 @@ export function MessengerProvider({ children }: { children: React.ReactNode }) {
             ws.send(JSON.stringify({ type: 'ping' }));
           }
         }, 25_000);
+        if (chatStateRef.current.inChat || chatStateRef.current.peerId !== null) {
+          ws.send(
+            JSON.stringify({
+              type: 'chat_state',
+              inChat: chatStateRef.current.inChat,
+              peerId: chatStateRef.current.peerId,
+            })
+          );
+        }
       };
 
       ws.onmessage = (raw) => {
@@ -140,6 +154,14 @@ export function MessengerProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const setChatActiveState = useCallback((inChat: boolean, peerId: number | null) => {
+    chatStateRef.current = { inChat, peerId };
+    const ws = wsRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'chat_state', inChat, peerId }));
+    }
+  }, []);
+
   const subscribeWs = useCallback((listener: (ev: WsServerEvent) => void) => {
     listenersRef.current.add(listener);
     return () => {
@@ -155,6 +177,7 @@ export function MessengerProvider({ children }: { children: React.ReactNode }) {
         lastSeenMap,
         refreshUnreadCount,
         sendTyping,
+        setChatActiveState,
         subscribeWs,
         seedPeerPresence,
       }}

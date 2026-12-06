@@ -6,6 +6,20 @@ import { sha256Hex } from './services/security.ts';
 import { getRelationship } from './services/socialHelpers.ts';
 
 const onlineUsers = new Map<number, Set<WebSocket>>();
+const wsChatState = new WeakMap<WebSocket, { inChat: boolean; peerId: number | null }>();
+
+export function isUserActiveInChat(userId: number, senderId?: number): boolean {
+  const set = onlineUsers.get(userId);
+  if (!set || set.size === 0) return false;
+  for (const ws of set) {
+    if (ws.readyState !== WebSocket.OPEN) continue;
+    const state = wsChatState.get(ws);
+    if (!state) continue;
+    if (state.inChat) return true;
+    if (senderId && state.peerId === senderId) return true;
+  }
+  return false;
+}
 
 export function isUserOnline(userId: number): boolean {
   const set = onlineUsers.get(userId);
@@ -127,11 +141,20 @@ export function createWsServer(server: http.Server, getDbFn: () => Promise<Db>):
       try {
         const msg = JSON.parse(String(rawData)) as {
           type?: string;
-          peerId?: number;
+          peerId?: number | null;
           isTyping?: boolean;
+          inChat?: boolean;
         };
         if (msg.type === 'ping') {
           ws.send(JSON.stringify({ type: 'pong' }));
+          return;
+        }
+        if (msg.type === 'chat_state') {
+          const parsedPeer = Number(msg.peerId);
+          wsChatState.set(ws, {
+            inChat: Boolean(msg.inChat),
+            peerId: Number.isInteger(parsedPeer) && parsedPeer > 0 ? parsedPeer : null,
+          });
           return;
         }
         if (msg.type === 'typing' && Number.isInteger(Number(msg.peerId))) {

@@ -12,6 +12,7 @@ import {
   Users,
 } from 'lucide-react';
 import { api } from '../api';
+import { FlairBadge } from '../components/FlairBadge';
 import { useAuth } from '../context/AuthContext';
 import { usePreferences } from '../context/PreferencesContext';
 import type { PublicUserCard, SocialOverviewResponse } from '../types';
@@ -103,6 +104,7 @@ export function FriendsPage() {
               >
                 {person.displayName}
               </Link>
+              <FlairBadge flair={person.flairBadge} size="xs" />
               <span className="font-mono-num text-[11px] text-[#6b7280] truncate">
                 @{person.slug}
               </span>

@@ -2,6 +2,7 @@ import express from 'express';
 import type { Db } from '../db.ts';
 import { requireAuth } from './auth.ts';
 import { decryptText, slugifyNickname } from '../services/security.ts';
+import { resolveUserFlairMap } from '../services/badges.ts';
 import {
   buildReactionSummaries,
   canViewerSeeOwnerRatings,
@@ -163,6 +164,11 @@ export function createMessagesRouter(getDbFn: () => Promise<Db>) {
       }
     }
 
+    const peerFlairMap = await resolveUserFlairMap(
+      db,
+      friendRows.map((r) => Number(r.id))
+    );
+
     const conversations = friendRows
       .map((r) => {
         const peerId = Number(r.id);
@@ -178,6 +184,7 @@ export function createMessagesRouter(getDbFn: () => Promise<Db>) {
             bio: r.bio ? String(r.bio) : '',
             online: isUserOnline(peerId),
             lastSeenAt: r.last_seen_at ? String(r.last_seen_at) : null,
+            flairBadge: peerFlairMap.get(peerId) || null,
           },
           unreadCount: Number(r.unread_count || 0),
           lastMessage: lastRow

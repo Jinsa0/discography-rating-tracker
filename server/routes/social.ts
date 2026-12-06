@@ -1,7 +1,7 @@
 import express from 'express';
 import type { Db } from '../db.ts';
 import { requireAuth } from './auth.ts';
-import { getUserBadgesPayload } from '../services/badges.ts';
+import { getUserBadgesPayload, resolveUserFlairMap } from '../services/badges.ts';
 import { createRateLimiter, decryptText, slugifyNickname } from '../services/security.ts';
 import {
   buildReactionSummaries,
@@ -227,7 +227,9 @@ export function createSocialRouter(getDbFn: () => Promise<Db>) {
       ),
     ]);
 
-    const cards = relationRows.map(mapPublicUserCard);
+    const rawCards = relationRows.map(mapPublicUserCard);
+    const overviewFlairMap = await resolveUserFlairMap(db, rawCards.map((c) => c.id));
+    const cards = rawCards.map((c) => ({ ...c, flairBadge: overviewFlairMap.get(c.id) || null }));
     const friends = cards.filter((c) => c.isFriend);
     const followers = cards.filter((c) => c.followsMe);
     const following = cards.filter((c) => c.iFollow);
@@ -310,7 +312,11 @@ export function createSocialRouter(getDbFn: () => Promise<Db>) {
           [userId, userId, userId]
         );
 
-    res.json({ users: rows.map(mapPublicUserCard) });
+    const searchCards = rows.map(mapPublicUserCard);
+    const searchFlairMap = await resolveUserFlairMap(db, searchCards.map((c) => c.id));
+    res.json({
+      users: searchCards.map((c) => ({ ...c, flairBadge: searchFlairMap.get(c.id) || null })),
+    });
   });
 
   router.post('/follow/:idOrSlug', requireAuth, async (req, res) => {
@@ -728,15 +734,15 @@ export function createSocialRouter(getDbFn: () => Promise<Db>) {
       }
     }
 
-    const friendsList = canViewConnections
+    const rawFriendsList = canViewConnections
       ? connRows
           .filter((r) => Boolean(Number(r.target_follows || 0)) && Boolean(Number(r.follows_target || 0)))
           .map(mapPublicUserCard)
       : [];
-    const followersList = canViewConnections
+    const rawFollowersList = canViewConnections
       ? connRows.filter((r) => Boolean(Number(r.follows_target || 0))).map(mapPublicUserCard)
       : [];
-    const followingList = canViewConnections
+    const rawFollowingList = canViewConnections
       ? connRows.filter((r) => Boolean(Number(r.target_follows || 0))).map(mapPublicUserCard)
       : [];
 
@@ -746,8 +752,31 @@ export function createSocialRouter(getDbFn: () => Promise<Db>) {
     const publicBadges =
       canViewRatings && badgePayload && badgePayload.showBadges ? badgePayload.showcase : [];
 
+    const connIds = [
+      targetId,
+      ...rawFriendsList.map((u) => u.id),
+      ...rawFollowersList.map((u) => u.id),
+      ...rawFollowingList.map((u) => u.id),
+    ];
+    const profileFlairMap = await resolveUserFlairMap(db, connIds);
+    const friendsList = rawFriendsList.map((u) => ({
+      ...u,
+      flairBadge: profileFlairMap.get(u.id) || null,
+    }));
+    const followersList = rawFollowersList.map((u) => ({
+      ...u,
+      flairBadge: profileFlairMap.get(u.id) || null,
+    }));
+    const followingList = rawFollowingList.map((u) => ({
+      ...u,
+      flairBadge: profileFlairMap.get(u.id) || null,
+    }));
+
     res.json({
-      profile,
+      profile: {
+        ...profile,
+        flairBadge: profileFlairMap.get(targetId) || null,
+      },
       counts: {
         friends: friendsList.length,
         followers: followersList.length,
@@ -1075,8 +1104,14 @@ export function createSocialRouter(getDbFn: () => Promise<Db>) {
       groupedReacts.get(cid)!.push({ emoji: String(rr.emoji), user_id: Number(rr.user_id) });
     }
 
+    const authorFlairMap = await resolveUserFlairMap(
+      db,
+      rows.map((r) => Number(r.author_id))
+    );
+
     return rows.map((r) => {
       const cid = Number(r.id);
+      const authorId = Number(r.author_id);
       const created = String(r.created_at);
       const updated = String(r.updated_at);
       const replyId = r.reply_to_comment_id ? Number(r.reply_to_comment_id) : null;
@@ -1089,12 +1124,13 @@ export function createSocialRouter(getDbFn: () => Promise<Db>) {
         createdAt: created,
         updatedAt: updated,
         edited: updated !== created,
-        isOwn: Number(r.author_id) === viewerId,
+        isOwn: authorId === viewerId,
         author: {
-          id: Number(r.author_id),
+          id: authorId,
           slug: r.author_slug ? String(r.author_slug) : slugifyNickname(String(r.author_name || '')),
           displayName: String(r.author_name || ''),
           avatarUrl: r.author_avatar ? String(r.author_avatar) : null,
+          flairBadge: authorFlairMap.get(authorId) || null,
         },
         replyTo:
           replyId && r.reply_content

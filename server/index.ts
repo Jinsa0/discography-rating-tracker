@@ -19,6 +19,7 @@ import { createMediaRouter } from './routes/media.ts';
 import { createPlayerRouter } from './routes/player.ts';
 import { createSocialRouter } from './routes/social.ts';
 import { createTracksRouter } from './routes/tracks.ts';
+import { createFoldersRouter } from './routes/folders.ts';
 import { checkAndNotifyNewBadges, computeUnlockedBadges, getUserBadgesPayload, MAX_SHOWCASE_BADGES } from './services/badges.ts';
 import { initTelegramBot, sendTelegramNotification } from './services/telegramBot.ts';
 import { createWsServer } from './ws.ts';
@@ -610,7 +611,28 @@ app.put('/api/me/badges/showcase', requireAuth, async (req, res) => {
   const payload = await getUserBadgesPayload(db, userId);
   res.json(payload);
 });
+
+app.put('/api/me/badges/flair', requireAuth, async (req, res) => {
+  const db = await getDb();
+  const userId = req.user!.id;
+  const rawKey = req.body?.flairKey;
+  const flairKey =
+    typeof rawKey === 'string' && rawKey.trim().length > 0 ? rawKey.trim() : null;
+
+  if (flairKey) {
+    const unlocked = await computeUnlockedBadges(db, userId);
+    if (!unlocked.some((b) => b.key === flairKey)) {
+      res.status(400).json({ error: 'Можна вибрати лише відкритий бейдж.' });
+      return;
+    }
+  }
+
+  await db.run('UPDATE users SET flair_badge_key = ? WHERE id = ?', [flairKey, userId]);
+  const payload = await getUserBadgesPayload(db, userId);
+  res.json(payload);
+});
 app.use('/api/messages', createMessagesRouter(getDb));
+app.use('/api/folders', createFoldersRouter(getDb));
 app.use('/api/media', createMediaRouter(getDb));
 app.use('/api/player', createPlayerRouter(getDb));
 app.use('/api/tracks', createTracksRouter(getDb));
