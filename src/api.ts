@@ -172,6 +172,14 @@ export const api = {
     request<{ jobId: string; artistId: number }>('/api/artists/spotify-me', {
       method: 'POST',
     }),
+  addMyYouTubeArtist: () =>
+    request<{ jobId: string; artistId: number }>('/api/artists/youtube-me', {
+      method: 'POST',
+    }),
+  getYouTubeOAuthStatus: () =>
+    request<import('./types').YouTubeOAuthStatus>('/api/player/youtube/status'),
+  disconnectYouTubeOAuth: () =>
+    request<{ ok: boolean }>('/api/player/youtube/disconnect', { method: 'DELETE' }),
   syncArtist: (
     artistId: number,
     options?: { prefs?: ImportPreferences; skipSpotifyApi?: boolean }

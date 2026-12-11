@@ -6,6 +6,8 @@ import { attachUserMiddleware, requireAuth } from './auth.ts';
 
 const YT_ID_RE = /^[a-zA-Z0-9_-]{11}$/;
 const SPOTIFY_OAUTH_STATE_COOKIE = 'dtr_spotify_oauth_state';
+const YOUTUBE_OAUTH_STATE_COOKIE = 'dtr_youtube_oauth_state';
+const YOUTUBE_OAUTH_SCOPE = 'https://www.googleapis.com/auth/youtube.readonly';
 const SPOTIFY_OAUTH_SCOPES = [
   'streaming',
   'user-read-email',
@@ -217,6 +219,79 @@ export async function getValidSpotifyUserToken(
     displayName,
     avatarUrl,
   };
+}
+
+export async function clearYouTubeOAuthSettings(db: Db, userId: number): Promise<void> {
+  const keys = [
+    'youtube_oauth_access_token',
+    'youtube_oauth_refresh_token',
+    'youtube_oauth_expires_at',
+    'youtube_oauth_channel_id',
+    'youtube_oauth_channel_title',
+    'youtube_oauth_avatar_url',
+  ];
+  for (const key of keys) {
+    await db.run('DELETE FROM user_settings WHERE user_id = ? AND key = ?', [userId, key]);
+  }
+}
+
+export async function getValidYouTubeUserToken(
+  db: Db,
+  userId: number
+): Promise<{
+  accessToken: string;
+  channelId: string | null;
+  channelTitle: string | null;
+  avatarUrl: string | null;
+}> {
+  let accessToken = await getUserSetting(db, userId, 'youtube_oauth_access_token');
+  const refreshToken = await getUserSetting(db, userId, 'youtube_oauth_refresh_token');
+  const expiresAtStr = await getUserSetting(db, userId, 'youtube_oauth_expires_at');
+  const channelId = (await getUserSetting(db, userId, 'youtube_oauth_channel_id')) || null;
+  const channelTitle = (await getUserSetting(db, userId, 'youtube_oauth_channel_title')) || null;
+  const avatarUrl = (await getUserSetting(db, userId, 'youtube_oauth_avatar_url')) || null;
+  const expiresAt = Number(expiresAtStr || 0);
+
+  if (!accessToken && !refreshToken) {
+    throw Object.assign(new Error('YouTube Music account not connected'), { statusCode: 401 });
+  }
+
+  if (!accessToken || Date.now() >= expiresAt - 60_000) {
+    if (!refreshToken) {
+      throw Object.assign(new Error('YouTube token expired. Please reconnect YouTube Music.'), {
+        statusCode: 401,
+      });
+    }
+    const clientId = (process.env.GOOGLE_CLIENT_ID || '').trim();
+    const clientSecret = (process.env.GOOGLE_CLIENT_SECRET || '').trim();
+    if (!clientId || !clientSecret) {
+      throw Object.assign(new Error('Google OAuth is not configured on the server'), {
+        statusCode: 400,
+      });
+    }
+    const refreshRes = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: clientId,
+        client_secret: clientSecret,
+        refresh_token: refreshToken,
+        grant_type: 'refresh_token',
+      }),
+    });
+    if (!refreshRes.ok) {
+      throw Object.assign(new Error('Failed to refresh YouTube token. Please reconnect.'), {
+        statusCode: 401,
+      });
+    }
+    const data = (await refreshRes.json()) as { access_token: string; expires_in?: number };
+    accessToken = data.access_token;
+    const newExpiresAt = Date.now() + Number(data.expires_in || 3600) * 1000;
+    await setUserSetting(db, userId, 'youtube_oauth_access_token', accessToken);
+    await setUserSetting(db, userId, 'youtube_oauth_expires_at', String(newExpiresAt));
+  }
+
+  return { accessToken, channelId, channelTitle, avatarUrl };
 }
 
 export function createPlayerRouter(getDbFn: () => Promise<Db>): Router {
@@ -557,6 +632,188 @@ export function createPlayerRouter(getDbFn: () => Promise<Db>): Router {
     } catch (err) {
       return res.status(500).json({
         error: err instanceof Error ? err.message : 'Failed to disconnect Spotify OAuth',
+      });
+    }
+  });
+
+  // YouTube Music OAuth status
+  router.get('/youtube/status', attachUserMiddleware(getDbFn), requireAuth, async (req: Request, res: Response) => {
+    try {
+      const db = await getDbFn();
+      const userId = req.user!.id;
+      const configured = Boolean((process.env.GOOGLE_CLIENT_ID || '').trim() && (process.env.GOOGLE_CLIENT_SECRET || '').trim());
+      const accessToken = await getUserSetting(db, userId, 'youtube_oauth_access_token');
+      const refreshToken = await getUserSetting(db, userId, 'youtube_oauth_refresh_token');
+      const channelTitle = (await getUserSetting(db, userId, 'youtube_oauth_channel_title')) || null;
+      const channelId = (await getUserSetting(db, userId, 'youtube_oauth_channel_id')) || null;
+      const avatarUrl = (await getUserSetting(db, userId, 'youtube_oauth_avatar_url')) || null;
+      const connected = Boolean(accessToken || refreshToken);
+      const redirectUri = `${getRequestOrigin(req)}/api/player/youtube/callback`;
+      const personalArtist = await db.get<{ id: number }>(
+        `SELECT a.id FROM artists a
+         INNER JOIN user_artists ua ON ua.artist_id = a.id
+         WHERE ua.user_id = ? AND a.platform_provider = 'youtube_music' AND a.owner_user_id = ?
+         LIMIT 1`,
+        [userId, userId]
+      );
+
+      return res.json({
+        configured,
+        connected,
+        channelTitle,
+        channelId,
+        avatarUrl,
+        redirectUri,
+        personalYoutubeArtistId: personalArtist?.id ?? null,
+      });
+    } catch (err) {
+      return res.status(500).json({
+        error: err instanceof Error ? err.message : 'Failed to load YouTube OAuth status',
+      });
+    }
+  });
+
+  // Begin YouTube Music OAuth flow
+  router.get('/youtube/connect', attachUserMiddleware(getDbFn), requireAuth, async (req: Request, res: Response) => {
+    try {
+      const clientId = (process.env.GOOGLE_CLIENT_ID || '').trim();
+      const clientSecret = (process.env.GOOGLE_CLIENT_SECRET || '').trim();
+      if (!clientId || !clientSecret) {
+        return res.redirect('/settings?tab=integrations&youtube_oauth=missing_credentials');
+      }
+
+      const userId = req.user!.id;
+      const state = crypto.randomBytes(24).toString('hex');
+      const redirectUri = `${getRequestOrigin(req)}/api/player/youtube/callback`;
+      const isSecure = req.secure || req.headers['x-forwarded-proto'] === 'https';
+
+      res.cookie(YOUTUBE_OAUTH_STATE_COOKIE, `${userId}:${state}`, {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: isSecure,
+        maxAge: 10 * 60 * 1000,
+        path: '/api/player/youtube',
+      });
+
+      const authUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+      authUrl.searchParams.set('response_type', 'code');
+      authUrl.searchParams.set('client_id', clientId);
+      authUrl.searchParams.set('scope', YOUTUBE_OAUTH_SCOPE);
+      authUrl.searchParams.set('redirect_uri', redirectUri);
+      authUrl.searchParams.set('state', state);
+      authUrl.searchParams.set('access_type', 'offline');
+      authUrl.searchParams.set('prompt', 'consent');
+
+      return res.redirect(authUrl.toString());
+    } catch {
+      return res.redirect('/settings?tab=integrations&youtube_oauth=error');
+    }
+  });
+
+  // YouTube Music OAuth callback
+  router.get('/youtube/callback', attachUserMiddleware(getDbFn), async (req: Request, res: Response) => {
+    try {
+      if (req.query.error) {
+        return res.redirect(`/settings?tab=integrations&youtube_oauth=${encodeURIComponent(String(req.query.error))}`);
+      }
+      const code = String(req.query.code || '').trim();
+      const state = String(req.query.state || '').trim();
+      const cookies = parseCookies(req.headers.cookie);
+      const cookieVal = cookies[YOUTUBE_OAUTH_STATE_COOKIE] || '';
+      const [cookieUidStr, cookieState] = cookieVal.split(':');
+      const userId = req.user?.id || Number(cookieUidStr || 0);
+
+      res.clearCookie(YOUTUBE_OAUTH_STATE_COOKIE, { path: '/api/player/youtube' });
+
+      if (!code || !state || !cookieState || state !== cookieState || !userId) {
+        return res.redirect('/settings?tab=integrations&youtube_oauth=invalid_state');
+      }
+
+      const clientId = (process.env.GOOGLE_CLIENT_ID || '').trim();
+      const clientSecret = (process.env.GOOGLE_CLIENT_SECRET || '').trim();
+      if (!clientId || !clientSecret) {
+        return res.redirect('/settings?tab=integrations&youtube_oauth=missing_credentials');
+      }
+
+      const redirectUri = `${getRequestOrigin(req)}/api/player/youtube/callback`;
+      const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          grant_type: 'authorization_code',
+          code,
+          redirect_uri: redirectUri,
+          client_id: clientId,
+          client_secret: clientSecret,
+        }),
+      });
+
+      if (!tokenRes.ok) {
+        return res.redirect('/settings?tab=integrations&youtube_oauth=token_error');
+      }
+
+      const tokenData = (await tokenRes.json()) as {
+        access_token: string;
+        refresh_token?: string;
+        expires_in?: number;
+      };
+      const expiresAt = Date.now() + Number(tokenData.expires_in || 3600) * 1000;
+
+      let channelId = '';
+      let channelTitle = 'My YouTube Music';
+      let avatarUrl = '';
+      try {
+        const chRes = await fetch('https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true', {
+          headers: { Authorization: `Bearer ${tokenData.access_token}` },
+        });
+        if (chRes.ok) {
+          const chData = (await chRes.json()) as {
+            items?: Array<{
+              id?: string;
+              snippet?: {
+                title?: string;
+                thumbnails?: { high?: { url?: string }; default?: { url?: string } };
+              };
+            }>;
+          };
+          const ch = chData.items?.[0];
+          if (ch) {
+            channelId = ch.id || '';
+            channelTitle = ch.snippet?.title || channelTitle;
+            avatarUrl = ch.snippet?.thumbnails?.high?.url || ch.snippet?.thumbnails?.default?.url || '';
+          }
+        }
+      } catch {
+        // Non-fatal
+      }
+
+      const db = await getDbFn();
+      await setUserSetting(db, userId, 'youtube_oauth_access_token', tokenData.access_token);
+      if (tokenData.refresh_token) {
+        await setUserSetting(db, userId, 'youtube_oauth_refresh_token', tokenData.refresh_token);
+      }
+      await setUserSetting(db, userId, 'youtube_oauth_expires_at', String(expiresAt));
+      if (channelId) {
+        await setUserSetting(db, userId, 'youtube_oauth_channel_id', channelId);
+      }
+      await setUserSetting(db, userId, 'youtube_oauth_channel_title', channelTitle);
+      await setUserSetting(db, userId, 'youtube_oauth_avatar_url', avatarUrl);
+
+      return res.redirect('/settings?tab=integrations&youtube_oauth=ok');
+    } catch {
+      return res.redirect('/settings?tab=integrations&youtube_oauth=error');
+    }
+  });
+
+  // Disconnect YouTube Music OAuth
+  router.delete('/youtube/disconnect', attachUserMiddleware(getDbFn), requireAuth, async (req: Request, res: Response) => {
+    try {
+      const db = await getDbFn();
+      await clearYouTubeOAuthSettings(db, req.user!.id);
+      return res.json({ ok: true });
+    } catch (err) {
+      return res.status(500).json({
+        error: err instanceof Error ? err.message : 'Failed to disconnect YouTube Music OAuth',
       });
     }
   });

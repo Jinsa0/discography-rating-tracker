@@ -609,6 +609,7 @@ async function createSchema(db: Db): Promise<void> {
     await db.exec('ALTER TABLE songs ADD COLUMN original_artist_name TEXT;');
   }
   await db.exec('CREATE INDEX IF NOT EXISTS idx_songs_spotify_id ON songs(spotify_id);');
+  await db.exec('CREATE INDEX IF NOT EXISTS idx_songs_youtube_id ON songs(youtube_id);');
 
   const artistCols = await db.all<{ name: string }>('PRAGMA table_info(artists)');
   const artistColNames = new Set(artistCols.map((c) => c.name));
@@ -618,7 +619,12 @@ async function createSchema(db: Db): Promise<void> {
   if (!artistColNames.has('owner_user_id')) {
     await db.exec('ALTER TABLE artists ADD COLUMN owner_user_id INTEGER REFERENCES users(id) ON DELETE CASCADE;');
   }
+  if (!artistColNames.has('platform_provider')) {
+    await db.exec('ALTER TABLE artists ADD COLUMN platform_provider TEXT;');
+    await db.exec("UPDATE artists SET platform_provider = 'spotify' WHERE artist_kind = 'spotify_user' AND platform_provider IS NULL;");
+  }
   await db.exec('CREATE INDEX IF NOT EXISTS idx_artists_owner_kind ON artists(owner_user_id, artist_kind);');
+  await db.exec('CREATE INDEX IF NOT EXISTS idx_artists_owner_provider ON artists(owner_user_id, platform_provider);');
 
   const srRatedCols = await db.all<{ name: string }>('PRAGMA table_info(song_ratings)');
   if (!srRatedCols.some((c) => c.name === 'rated_at')) {

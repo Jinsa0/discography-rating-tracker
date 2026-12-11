@@ -39,6 +39,7 @@ import type {
   PublicUserCard,
   TelegramNotifPrefs,
   VisibilityMode,
+  YouTubeOAuthStatus,
 } from '../types';
 
 type SettingsTab = 'profile' | 'privacy' | 'integrations' | 'security' | 'backup';
@@ -108,6 +109,17 @@ export function SettingsDataPage() {
   const [mySpotifyMsg, setMySpotifyMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [excludePlaylistsFromStats, setExcludePlaylistsFromStats] = useState(true);
   const [savingPlaylistPref, setSavingPlaylistPref] = useState(false);
+
+  // YouTube Music OAuth state
+  const [ytStatus, setYtStatus] = useState<YouTubeOAuthStatus | null>(null);
+  const [ytOauthOpen, setYtOauthOpen] = useState(true);
+  const [disconnectingYt, setDisconnectingYt] = useState(false);
+  const [addingMyYt, setAddingMyYt] = useState(false);
+  const [myYtMsg, setMyYtMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  useEffect(() => {
+    api.getYouTubeOAuthStatus().then(setYtStatus).catch(() => {});
+  }, []);
 
   // Collapsible states for Integrations cards
   const [tgOpen, setTgOpen] = useState(true);
@@ -888,6 +900,178 @@ export function SettingsDataPage() {
                             />
                           </button>
                         </label>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </section>
+
+              {/* YouTube Music Playlists (Google OAuth) */}
+              <section className="rounded-2xl bg-[#13151c] border border-white/[0.08] overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setYtOauthOpen((v) => !v)}
+                  aria-expanded={ytOauthOpen}
+                  className="w-full p-4 sm:p-5 flex items-center justify-between gap-2 text-left hover:bg-white/[0.02] transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <KeyRound className="w-5 h-5 text-[#ff0033] shrink-0" />
+                    <h2 className="font-display text-base sm:text-lg font-bold text-[#f3efe6] truncate">
+                      {lang === 'uk' ? 'YouTube Music (Плейлисти)' : 'YouTube Music (Playlists)'}
+                    </h2>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {ytStatus?.connected ? (
+                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold border bg-[#ff0033]/15 text-[#ff6b81] border-[#ff0033]/35">
+                        {lang === 'uk' ? 'Підключено' : 'Connected'}
+                      </span>
+                    ) : (
+                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-white/5 text-[#9ca3af] border border-white/10">
+                        {lang === 'uk' ? 'Не підключено' : 'Not connected'}
+                      </span>
+                    )}
+                    {ytOauthOpen ? (
+                      <ChevronUp className="w-4 h-4 text-[#9ca3af]" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4 text-[#9ca3af]" />
+                    )}
+                  </div>
+                </button>
+
+                {ytOauthOpen && (
+                  <div className="px-4 sm:px-5 pb-5 pt-1 border-t border-white/[0.06] space-y-4">
+                    <p className="text-xs sm:text-sm text-[#9ca3af] leading-relaxed">
+                      {lang === 'uk'
+                        ? 'Підключіть свій Google / YouTube акаунт, щоб імпортувати власні плейлисти YouTube Music як окремого виконавця та оцінювати їх (платна підписка не потрібна).'
+                        : 'Connect your Google / YouTube account to import your own YouTube Music playlists as a dedicated artist and rate them (no paid subscription required).'}
+                    </p>
+
+                    <div className="rounded-xl bg-[#0b0c10]/60 border border-white/[0.06] p-3 space-y-1">
+                      <div className="text-xs text-[#9ca3af]">
+                        {lang === 'uk'
+                          ? 'Redirect URI (додайте в Google Cloud Console → OAuth 2.0):'
+                          : 'Redirect URI (add this in Google Cloud Console → OAuth 2.0):'}
+                      </div>
+                      <code className="block text-xs text-[#ff6b81] break-all select-all">
+                        {ytStatus?.redirectUri ||
+                          `${window.location.origin}/api/player/youtube/callback`}
+                      </code>
+                    </div>
+
+                    {!ytStatus?.configured ? (
+                      <p className="text-xs text-[#e09f5a]">
+                        {lang === 'uk'
+                          ? 'На сервері не налаштовані GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET.'
+                          : 'GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET are not configured on the server.'}
+                      </p>
+                    ) : (
+                      <div className="space-y-3">
+                        <div className="flex flex-wrap items-center gap-3">
+                          {ytStatus?.connected ? (
+                            <>
+                              <span className="text-xs text-[#d1d5db]">
+                                {lang === 'uk' ? 'Підключено:' : 'Connected:'}{' '}
+                                <strong>{ytStatus.channelTitle || 'YouTube'}</strong>
+                              </span>
+                              <button
+                                type="button"
+                                disabled={addingMyYt}
+                                onClick={async () => {
+                                  setAddingMyYt(true);
+                                  setMyYtMsg(null);
+                                  try {
+                                    const res = await api.addMyYouTubeArtist();
+                                    const timer = window.setInterval(async () => {
+                                      try {
+                                        const st = await api.getJobStatus(res.jobId);
+                                        if (st.status === 'completed') {
+                                          window.clearInterval(timer);
+                                          setAddingMyYt(false);
+                                          await refreshArtists();
+                                          const nextYt = await api.getYouTubeOAuthStatus();
+                                          setYtStatus(nextYt);
+                                          setMyYtMsg({
+                                            type: 'ok',
+                                            text:
+                                              lang === 'uk'
+                                                ? `Готово! Додано плейлистів: +${st.addedReleases || 0}, нових треків: +${st.addedSongs || 0}.`
+                                                : `Done! Added playlists: +${st.addedReleases || 0}, new tracks: +${st.addedSongs || 0}.`,
+                                          });
+                                          if (st.artistId) setSelectedArtistId(st.artistId);
+                                        } else if (st.status === 'error') {
+                                          window.clearInterval(timer);
+                                          setAddingMyYt(false);
+                                          setMyYtMsg({
+                                            type: 'err',
+                                            text: st.error || t.errorText,
+                                          });
+                                        }
+                                      } catch {
+                                        // retry
+                                      }
+                                    }, 600);
+                                  } catch (err) {
+                                    setAddingMyYt(false);
+                                    setMyYtMsg({
+                                      type: 'err',
+                                      text: err instanceof Error ? err.message : t.errorText,
+                                    });
+                                  }
+                                }}
+                                className="px-4 py-2 rounded-xl bg-[#ff0033] hover:bg-[#e0002d] disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-2 transition-colors cursor-pointer"
+                              >
+                                {addingMyYt && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                                <span>
+                                  {ytStatus.personalYoutubeArtistId
+                                    ? lang === 'uk'
+                                      ? 'Оновити плейлисти YT Music'
+                                      : 'Sync YT Music Playlists'
+                                    : lang === 'uk'
+                                      ? 'Додати мій YouTube Music'
+                                      : 'Add My YouTube Music'}
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={disconnectingYt}
+                                onClick={async () => {
+                                  setDisconnectingYt(true);
+                                  try {
+                                    await api.disconnectYouTubeOAuth();
+                                    const nextYt = await api.getYouTubeOAuthStatus();
+                                    setYtStatus(nextYt);
+                                  } finally {
+                                    setDisconnectingYt(false);
+                                  }
+                                }}
+                                className="px-4 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-xs font-medium text-[#f3efe6] inline-flex items-center gap-2 cursor-pointer"
+                              >
+                                {disconnectingYt && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                                <span>{lang === 'uk' ? 'Відключити' : 'Disconnect'}</span>
+                              </button>
+                            </>
+                          ) : (
+                            <a
+                              href="/api/player/youtube/connect"
+                              className="w-full sm:w-auto justify-center px-4 py-2 rounded-xl bg-[#ff0033] hover:bg-[#e0002d] text-white text-sm font-bold inline-flex items-center gap-2 transition-colors"
+                            >
+                              <span>
+                                {lang === 'uk' ? 'Підключити YouTube Music' : 'Connect YouTube Music'}
+                              </span>
+                            </a>
+                          )}
+                        </div>
+                        {myYtMsg && (
+                          <div
+                            className={`text-xs px-3 py-2 rounded-lg border ${
+                              myYtMsg.type === 'ok'
+                                ? 'bg-[#1DB954]/15 border-[#1DB954]/30 text-[#7cc9a7]'
+                                : 'bg-[#d95d4e]/15 border-[#d95d4e]/30 text-[#e87c6f]'
+                            }`}
+                          >
+                            {myYtMsg.text}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>

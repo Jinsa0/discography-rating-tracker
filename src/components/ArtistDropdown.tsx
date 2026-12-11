@@ -88,8 +88,14 @@ export function ArtistDropdown() {
                 <div className="text-xs sm:text-sm font-semibold text-[#f3efe6] truncate flex items-center gap-1.5">
                   <span className="truncate">{selectedArtist.name}</span>
                   {selectedArtist.artist_kind === 'spotify_user' && (
-                    <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-[#1db954]/20 text-[#34d399] border border-[#1db954]/35 shrink-0">
-                      Spotify
+                    <span
+                      className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded border shrink-0 ${
+                        selectedArtist.platform_provider === 'youtube_music'
+                          ? 'bg-[#ff0033]/20 text-[#ff6b81] border-[#ff0033]/35'
+                          : 'bg-[#1db954]/20 text-[#34d399] border-[#1db954]/35'
+                      }`}
+                    >
+                      {selectedArtist.platform_provider === 'youtube_music' ? 'YT Music' : 'Spotify'}
                     </span>
                   )}
                 </div>

@@ -21,6 +21,7 @@ import {
   mergePlaylistSongsIntoCanonicalSong,
   syncPersonalSpotifyPlaylists,
 } from './spotifyPlaylistSync.ts';
+import { syncPersonalYouTubePlaylists } from './youtubePlaylistSync.ts';
 
 const UA = 'UniversalDiscographyTracker/2.0 (local-personal-catalog)';
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -88,6 +89,57 @@ export function startPersonalSpotifyPlaylistSyncJob(db: Db, userId: number): str
       update({
         status: 'error',
         error: err instanceof Error ? err.message : 'Failed to sync Spotify playlists',
+      });
+    });
+
+  return jobId;
+}
+
+export function startPersonalYouTubePlaylistSyncJob(db: Db, userId: number): string {
+  pruneOldJobs();
+  const jobId = crypto.randomUUID();
+  const initial: ImportJobStatus & { userId: number; updatedAt: number } = {
+    jobId,
+    userId,
+    updatedAt: Date.now(),
+    status: 'running',
+    percent: 2,
+    stage: 'Connecting to YouTube Music…',
+    processedReleases: 0,
+    totalReleases: 0,
+  };
+  jobs.set(jobId, initial);
+
+  const update = (patch: Partial<ImportJobStatus>) => {
+    const cur = jobs.get(jobId);
+    if (!cur) return;
+    jobs.set(jobId, { ...cur, ...patch, updatedAt: Date.now() });
+  };
+
+  void syncPersonalYouTubePlaylists(db, userId, (p) => {
+    update({
+      percent: p.percent,
+      stage: p.stage,
+      processedReleases: p.processedReleases,
+      totalReleases: p.totalReleases,
+    });
+  })
+    .then((result) => {
+      update({
+        status: 'completed',
+        percent: 100,
+        stage: 'Done!',
+        artistId: result.artistId,
+        artistSlug: result.artistSlug,
+        artistName: result.artistName,
+        addedReleases: result.addedReleases,
+        addedSongs: result.addedSongs,
+      });
+    })
+    .catch((err) => {
+      update({
+        status: 'error',
+        error: err instanceof Error ? err.message : 'Failed to sync YouTube Music playlists',
       });
     });
 

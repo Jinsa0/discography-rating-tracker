@@ -217,6 +217,7 @@ export interface ImportPreferences {
 }
 
 export type ArtistKind = 'artist' | 'spotify_user';
+export type PlatformProvider = 'spotify' | 'youtube_music';
 
 export interface ArtistSummary {
   id: number;
@@ -229,6 +230,7 @@ export interface ArtistSummary {
   deezer_id: string | null;
   itunes_id: string | null;
   artist_kind?: ArtistKind;
+  platform_provider?: PlatformProvider | null;
   owner_user_id?: number | null;
   import_prefs: ImportPreferences;
   last_synced_at: string | null;
@@ -905,6 +907,16 @@ export interface SpotifyOAuthStatus {
   spotifyUserId?: string | null;
   spotifyAvatarUrl?: string | null;
   personalSpotifyArtistId?: number | null;
+}
+
+export interface YouTubeOAuthStatus {
+  configured: boolean;
+  connected: boolean;
+  channelTitle: string | null;
+  channelId: string | null;
+  avatarUrl: string | null;
+  redirectUri: string;
+  personalYoutubeArtistId: number | null;
 }
 
 export interface PublicStatsResponse {

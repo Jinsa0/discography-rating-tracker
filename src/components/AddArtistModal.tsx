@@ -15,7 +15,7 @@ import { api } from '../api';
 import { useArtist } from '../context/ArtistContext';
 import { usePlayer } from '../context/PlayerContext';
 import { usePreferences } from '../context/PreferencesContext';
-import type { ArtistCandidate, ImportJobStatus, ImportPreferences } from '../types';
+import type { ArtistCandidate, ImportJobStatus, ImportPreferences, YouTubeOAuthStatus } from '../types';
 
 export function AddArtistModal() {
   const { isAddModalOpen, closeAddModal, refreshArtists, setSelectedArtistId } = useArtist();
@@ -46,6 +46,13 @@ export function AddArtistModal() {
 
   const [jobId, setJobId] = useState<string | null>(null);
   const [jobStatus, setJobStatus] = useState<ImportJobStatus | null>(null);
+  const [ytStatus, setYtStatus] = useState<YouTubeOAuthStatus | null>(null);
+
+  useEffect(() => {
+    if (isAddModalOpen) {
+      api.getYouTubeOAuthStatus().then(setYtStatus).catch(() => {});
+    }
+  }, [isAddModalOpen]);
 
   useEffect(() => {
     if (!isAddModalOpen) {
@@ -116,6 +123,29 @@ export function AddArtistModal() {
         totalReleases: 0,
       });
       void refreshSpotifyStatus();
+    } catch (err) {
+      setSearchError(err instanceof Error ? err.message : t.errorText);
+    }
+  };
+
+  const handleAddMyYouTube = async () => {
+    setSearchError(null);
+    if (!ytStatus?.connected) {
+      closeAddModal();
+      navigate('/settings?tab=integrations');
+      return;
+    }
+    try {
+      const res = await api.addMyYouTubeArtist();
+      setJobId(res.jobId);
+      setJobStatus({
+        jobId: res.jobId,
+        status: 'running',
+        percent: 2,
+        stage: lang === 'uk' ? 'Підключення до YouTube Music…' : 'Connecting to YouTube Music…',
+        processedReleases: 0,
+        totalReleases: 0,
+      });
     } catch (err) {
       setSearchError(err instanceof Error ? err.message : t.errorText);
     }
@@ -338,6 +368,50 @@ export function AddArtistModal() {
                       : lang === 'uk'
                         ? 'Підключити Premium'
                         : 'Connect Premium'}
+                  </span>
+                </button>
+              </div>
+
+              <div className="rounded-xl border border-[#ff0033]/30 bg-gradient-to-r from-[#ff0033]/10 via-[#ff0033]/5 to-transparent p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-sm font-semibold text-[#f3efe6]">
+                      {lang === 'uk'
+                        ? 'Додати мій YouTube Music (Плейлисти)'
+                        : 'Add My YouTube Music (Playlists)'}
+                    </span>
+                    <span className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-[#ff0033]/20 text-[#ff6b81] border border-[#ff0033]/35">
+                      YouTube Music
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#9ca3af] mt-1 leading-snug">
+                    {ytStatus?.connected
+                      ? lang === 'uk'
+                        ? 'Імпортуйте власні плейлисти YouTube Music та слухайте треки миттєво у вбудованому плеєрі.'
+                        : 'Import your own YouTube Music playlists and play tracks instantly in the built-in player.'
+                      : lang === 'uk'
+                        ? 'Підключіть Google / YouTube акаунт у Налаштуваннях (платна підписка не потрібна).'
+                        : 'Connect your Google / YouTube account in Settings (no paid subscription required).'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleAddMyYouTube()}
+                  className="h-9 px-3.5 rounded-xl bg-[#ff0033] hover:bg-[#e0002d] text-white font-semibold text-xs inline-flex items-center justify-center gap-1.5 transition-colors shrink-0"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>
+                    {ytStatus?.connected
+                      ? ytStatus.personalYoutubeArtistId
+                        ? lang === 'uk'
+                          ? 'Синхронізувати YT Music'
+                          : 'Sync YT Music'
+                        : lang === 'uk'
+                          ? 'Додати мій YT Music'
+                          : 'Add My YT Music'
+                      : lang === 'uk'
+                        ? 'Підключити YouTube'
+                        : 'Connect YouTube'}
                   </span>
                 </button>
               </div>

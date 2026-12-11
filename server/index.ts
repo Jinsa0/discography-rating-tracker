@@ -28,8 +28,10 @@ import {
   getJobStatus,
   startArtistImportJob,
   startPersonalSpotifyPlaylistSyncJob,
+  startPersonalYouTubePlaylistSyncJob,
 } from './services/catalogBuilder.ts';
 import { ensurePersonalSpotifyArtist } from './services/spotifyPlaylistSync.ts';
+import { ensurePersonalYouTubeArtist } from './services/youtubePlaylistSync.ts';
 import { createRateLimiter, csrfProtection, decryptText, encryptText, slugifyNickname } from './services/security.ts';
 import { hasSpotifyCredentials, verifySpotifyCredentials } from './services/spotifyApi.ts';
 import {
@@ -577,6 +579,14 @@ async function queryArtistsSummary(db: Db, userId: number): Promise<ArtistSummar
       deezer_id: r.deezer_id ? String(r.deezer_id) : null,
       itunes_id: r.itunes_id ? String(r.itunes_id) : null,
       artist_kind: r.artist_kind === 'spotify_user' ? 'spotify_user' : 'artist',
+      platform_provider:
+        r.platform_provider === 'youtube_music'
+          ? 'youtube_music'
+          : r.platform_provider === 'spotify'
+            ? 'spotify'
+            : r.artist_kind === 'spotify_user'
+              ? 'spotify'
+              : null,
       owner_user_id: r.owner_user_id != null ? Number(r.owner_user_id) : null,
       import_prefs: prefs,
       last_synced_at: r.last_synced_at ? String(r.last_synced_at) : null,
@@ -752,11 +762,29 @@ app.post('/api/artists/spotify-me', requireAuth, importRateLimit, async (req, re
   }
 });
 
+app.post('/api/artists/youtube-me', requireAuth, importRateLimit, async (req, res) => {
+  const db = await getDb();
+  try {
+    const { artistId } = await ensurePersonalYouTubeArtist(db, req.user!.id);
+    const jobId = startPersonalYouTubePlaylistSyncJob(db, req.user!.id);
+    res.json({ jobId, artistId });
+  } catch (err) {
+    const status = (err as { statusCode?: number })?.statusCode || 500;
+    res.status(status).json({
+      error: err instanceof Error ? err.message : 'Не вдалося додати ваш YouTube Music акаунт.',
+    });
+  }
+});
+
 app.post('/api/artists/:id/sync', requireAuth, importRateLimit, async (req, res) => {
   const db = await getDb();
   const artistId = Number(req.params.id);
-  const row = await db.get<{ artist_kind?: string; owner_user_id?: number | null }>(
-    `SELECT a.artist_kind, a.owner_user_id
+  const row = await db.get<{
+    artist_kind?: string;
+    platform_provider?: string | null;
+    owner_user_id?: number | null;
+  }>(
+    `SELECT a.artist_kind, a.platform_provider, a.owner_user_id
      FROM user_artists ua
      JOIN artists a ON a.id = ua.artist_id
      WHERE ua.user_id = ? AND ua.artist_id = ?`,
@@ -768,10 +796,16 @@ app.post('/api/artists/:id/sync', requireAuth, importRateLimit, async (req, res)
   }
   if (row.artist_kind === 'spotify_user') {
     if (row.owner_user_id && row.owner_user_id !== req.user!.id) {
-      res.status(403).json({ error: 'Синхронізувати особистий Spotify-профіль може лише його власник.' });
+      res.status(403).json({ error: 'Синхронізувати особистий профіль може лише його власник.' });
       return;
     }
     try {
+      if (row.platform_provider === 'youtube_music') {
+        await ensurePersonalYouTubeArtist(db, req.user!.id);
+        const jobId = startPersonalYouTubePlaylistSyncJob(db, req.user!.id);
+        res.json({ jobId });
+        return;
+      }
       await ensurePersonalSpotifyArtist(db, req.user!.id);
       const jobId = startPersonalSpotifyPlaylistSyncJob(db, req.user!.id);
       res.json({ jobId });
@@ -780,7 +814,7 @@ app.post('/api/artists/:id/sync', requireAuth, importRateLimit, async (req, res)
       const status = (err as { statusCode?: number })?.statusCode || 500;
       const code = (err as { code?: string })?.code;
       res.status(status).json({
-        error: err instanceof Error ? err.message : 'Не вдалося синхронізувати плейлисти Spotify.',
+        error: err instanceof Error ? err.message : 'Не вдалося синхронізувати плейлисти.',
         ...(code ? { code } : {}),
       });
       return;
