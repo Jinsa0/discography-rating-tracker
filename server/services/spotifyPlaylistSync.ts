@@ -58,6 +58,28 @@ function slugify(input: string): string {
   );
 }
 
+function normalizeName(input: string): string {
+  return input
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/['’`]/g, '')
+    .replace(/[^a-z0-9\u0400-\u04ff]+/g, ' ')
+    .trim();
+}
+
+function normalizeTrackTitleForMatch(input: string): string {
+  let s = input.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+  // Strip harmless edition/remaster/feat suffixes while keeping real version tags (live, acoustic, remix, demo, etc.)
+  s = s
+    .replace(/\s*[\(\[]\s*(?:feat\.?|ft\.?|featuring)\b[^\)\]]*[\)\]]/gi, '')
+    .replace(/\s*[\(\[]\s*(?:\d{4}\s+)?remaster(?:ed)?(?:\s+\d{4})?\s*[\)\]]/gi, '')
+    .replace(/\s*-\s*(?:\d{4}\s+)?remaster(?:ed)?(?:\s+\d{4})?$/gi, '')
+    .replace(/\s*[\(\[]\s*(?:album|single|original|explicit|clean|bonus)\s*(?:version|track|edit)?\s*[\)\]]/gi, '')
+    .replace(/\s*-\s*(?:album|single|original)\s*(?:version|edit)$/gi, '');
+  return normalizeName(s);
+}
+
 async function fetchSpotifyJson<T>(url: string, accessToken: string): Promise<T> {
   const res = await fetch(url, {
     headers: {
@@ -301,6 +323,62 @@ export async function syncPersonalSpotifyPlaylists(
   let addedSongs = 0;
   const activePlaylistSpotifyIds = new Set<string>();
 
+  // Cache canonical artists and their songs for fast Level-3 (artist + normalized title) matching
+  const canonicalArtists = await db.all<{ id: number; name: string }>(
+    `SELECT id, name FROM artists WHERE artist_kind = 'artist'`
+  );
+  const artistIdsByNormName = new Map<string, number[]>();
+  for (const ca of canonicalArtists) {
+    const k = normalizeName(ca.name);
+    if (!k) continue;
+    const list = artistIdsByNormName.get(k) || [];
+    list.push(ca.id);
+    artistIdsByNormName.set(k, list);
+  }
+  const canonicalSongsCache = new Map<
+    number,
+    Array<{ id: number; normTitle: string; isAlt: number }>
+  >();
+
+  async function findCanonicalSongByArtistAndTitle(
+    artistNames: string[],
+    trackTitle: string
+  ): Promise<number | null> {
+    const targetNormTitle = normalizeTrackTitleForMatch(trackTitle);
+    if (!targetNormTitle) return null;
+
+    const candidateArtistIds = new Set<number>();
+    for (const rawName of artistNames) {
+      const k = normalizeName(rawName);
+      const ids = artistIdsByNormName.get(k);
+      if (ids) {
+        for (const id of ids) candidateArtistIds.add(id);
+      }
+    }
+    if (candidateArtistIds.size === 0) return null;
+
+    for (const caId of candidateArtistIds) {
+      let cached = canonicalSongsCache.get(caId);
+      if (!cached) {
+        const rows = await db.all<{ id: number; title: string; is_alt_or_secondary: number }>(
+          `SELECT id, title, is_alt_or_secondary FROM songs WHERE artist_id = ?`,
+          [caId]
+        );
+        cached = rows.map((r) => ({
+          id: r.id,
+          normTitle: normalizeTrackTitleForMatch(r.title),
+          isAlt: Number(r.is_alt_or_secondary || 0),
+        }));
+        canonicalSongsCache.set(caId, cached);
+      }
+      const exactPrimary = cached.find((c) => c.normTitle === targetNormTitle && c.isAlt === 0);
+      if (exactPrimary) return exactPrimary.id;
+      const exactAny = cached.find((c) => c.normTitle === targetNormTitle);
+      if (exactAny) return exactAny.id;
+    }
+    return null;
+  }
+
   for (let idx = 0; idx < ownedPlaylists.length; idx++) {
     const pl = ownedPlaylists[idx];
     activePlaylistSpotifyIds.add(pl.id);
@@ -377,17 +455,16 @@ export async function syncPersonalSpotifyPlaylists(
       seenTrackIdsInPlaylist.add(trackSpotifyId);
       trackNumber++;
 
-      const origArtistName =
-        (tr.artists || [])
-          .map((a) => (a.name || '').trim())
-          .filter(Boolean)
-          .join(', ') || artistName;
+      const trackArtistNames = (tr.artists || [])
+        .map((a) => (a.name || '').trim())
+        .filter(Boolean);
+      const origArtistName = trackArtistNames.join(', ') || artistName;
       const trackCover = tr.album?.images?.[0]?.url || coverUrl;
       const trackUrl = tr.external_urls?.spotify || `https://open.spotify.com/track/${trackSpotifyId}`;
 
-      // Look for an existing song by spotify_id (prefer canonical artist_kind='artist' over 'spotify_user')
-      const existingSong = await db.get<{ id: number }>(
-        `SELECT s.id
+      // Level 1: Direct match in songs.spotify_id (prefer canonical artist_kind='artist')
+      const directMatch = await db.get<{ id: number; artist_kind: string }>(
+        `SELECT s.id, a.artist_kind
          FROM songs s
          INNER JOIN artists a ON a.id = s.artist_id
          WHERE s.spotify_id = ?
@@ -396,9 +473,39 @@ export async function syncPersonalSpotifyPlaylists(
         [trackSpotifyId]
       );
 
+      let canonicalSongId: number | null =
+        directMatch && directMatch.artist_kind === 'artist' ? directMatch.id : null;
+
+      // Level 2: Match in release_songs.spotify_track_id_on_release (catches Deluxe / Extended / Single editions)
+      if (!canonicalSongId) {
+        const releaseTrackMatch = await db.get<{ id: number }>(
+          `SELECT s.id
+           FROM release_songs rs
+           INNER JOIN songs s ON s.id = rs.song_id
+           INNER JOIN artists a ON a.id = s.artist_id
+           WHERE rs.spotify_track_id_on_release = ?
+             AND a.artist_kind = 'artist'
+           ORDER BY s.id ASC
+           LIMIT 1`,
+          [trackSpotifyId]
+        );
+        if (releaseTrackMatch) {
+          canonicalSongId = releaseTrackMatch.id;
+        }
+      }
+
+      // Level 3: Fallback match by canonical artist name + normalized track title
+      if (!canonicalSongId && trackArtistNames.length > 0) {
+        canonicalSongId = await findCanonicalSongByArtistAndTitle(trackArtistNames, tr.name!);
+      }
+
       let songId: number;
-      if (existingSong) {
-        songId = existingSong.id;
+      if (canonicalSongId) {
+        songId = canonicalSongId;
+        // Auto-merge any previously created spotify_user duplicate for this trackSpotifyId
+        await mergePlaylistSongsIntoCanonicalSong(db, canonicalSongId, trackSpotifyId);
+      } else if (directMatch) {
+        songId = directMatch.id;
       } else {
         const canonicalKey = `sp_pl:${artistId}:${trackSpotifyId}`;
         const existingByKey = await db.get<{ id: number }>(
