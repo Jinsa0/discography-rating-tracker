@@ -30,13 +30,21 @@ export interface UserDTO {
 
 export const CATEGORIES = [
   'Studio Albums',
+  'Mixtapes',
   'EPs',
   'Singles',
+  'Soundtracks',
+  'Compilations',
   'Playlists',
-  'Mashups',
-  'Covers',
+  'Features',
   'Live Versions',
+  'Acoustic',
   'Remixes',
+  'Instrumentals',
+  'Sped Up / Slowed',
+  'Demos & Rarities',
+  'Covers',
+  'Mashups',
   'Alternate Versions',
   'Other',
 ] as const;
@@ -46,27 +54,46 @@ export type Category = (typeof CATEGORIES)[number];
 export type ReleaseType =
   | 'album'
   | 'deluxe_album'
+  | 'mixtape'
   | 'ep'
   | 'single'
-  | 'playlist'
-  | 'live'
+  | 'soundtrack'
   | 'compilation'
+  | 'playlist'
+  | 'feature'
+  | 'live'
+  | 'acoustic'
+  | 'remix'
+  | 'instrumental'
+  | 'sped_up'
   | 'demo'
   | 'other';
 
 export interface ImportPreferences {
   includeCore: boolean;
   includeDeluxe: boolean;
+  includeCompilations?: boolean;
   includeLive: boolean;
+  includeAcoustic?: boolean;
   includeRemixes: boolean;
+  includeFeatures?: boolean;
+  includeInstrumentals?: boolean;
+  includeSpedUp?: boolean;
+  includeDemos?: boolean;
   includeAlternate: boolean;
 }
 
 export const DEFAULT_IMPORT_PREFS: ImportPreferences = {
   includeCore: true,
   includeDeluxe: true,
+  includeCompilations: false,
   includeLive: false,
+  includeAcoustic: false,
   includeRemixes: false,
+  includeFeatures: false,
+  includeInstrumentals: false,
+  includeSpedUp: false,
+  includeDemos: false,
   includeAlternate: false,
 };
 

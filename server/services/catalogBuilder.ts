@@ -187,23 +187,41 @@ export function classifyRelease(
   trackCount: number
 ): { category: Category; releaseType: ReleaseType } {
   const t = title.toLowerCase();
-  if (/\bmashup\b|\bsmashup\b/i.test(t)) {
-    return { category: 'Mashups', releaseType: 'single' };
+  if (rawType === 'appears_on' || rawType === 'feature') {
+    return { category: 'Features', releaseType: 'feature' };
   }
-  if (/\blive\b|\blive sessions?\b|\blive from\b|\bunplugged\b/i.test(t)) {
+  if (/\bmashup\b|\bsmashup\b/i.test(t)) {
+    return { category: 'Mashups', releaseType: 'other' };
+  }
+  if (/\bsped up\b|\bslowed\b|\bnightcore\b|\b8d audio\b/i.test(t)) {
+    return { category: 'Sped Up / Slowed', releaseType: 'sped_up' };
+  }
+  if (/\binstrumental(s)?\b|\bacapella\b|\ba cappella\b|\bkaraoke\b/i.test(t)) {
+    return { category: 'Instrumentals', releaseType: 'instrumental' };
+  }
+  if (/\bacoustic\b|\bstripped\b|\bmtv unplugged\b|\bunplugged\b/i.test(t)) {
+    return { category: 'Acoustic', releaseType: 'acoustic' };
+  }
+  if (/\blive\b|\blive sessions?\b|\blive from\b|\bconcert\b/i.test(t)) {
     return { category: 'Live Versions', releaseType: 'live' };
   }
   if (/\bremix(es)?\b|\bmix\b/i.test(t) && !/\bmixtape\b/i.test(t) && !isStudioMasterMixTag(title)) {
-    return { category: 'Remixes', releaseType: 'single' };
+    return { category: 'Remixes', releaseType: 'remix' };
   }
-  if (/\bsped up\b|\bslowed\b|\bacoustic\b|\bdemo(s)?\b|\binstrumental\b|\bnightcore\b/i.test(t)) {
-    return {
-      category: 'Alternate Versions',
-      releaseType: /\bdemo\b/i.test(t) ? 'demo' : trackCount >= 7 ? 'album' : 'single',
-    };
+  if (/\bdemo(s)?\b|\bb-?sides?\b|\brarities\b|\bunreleased\b|\bfrom the vault\b/i.test(t)) {
+    return { category: 'Demos & Rarities', releaseType: 'demo' };
   }
   if (/\bcover\b|\btribute\b/i.test(t)) {
-    return { category: 'Covers', releaseType: trackCount <= 2 ? 'single' : 'album' };
+    return { category: 'Covers', releaseType: 'other' };
+  }
+  if (
+    rawType === 'soundtrack' ||
+    /\b(original (?:motion picture |game |television |tv )?soundtrack|soundtrack|ost|original score)\b/i.test(t)
+  ) {
+    return { category: 'Soundtracks', releaseType: 'soundtrack' };
+  }
+  if (rawType === 'mixtape' || /\bmixtape\b/i.test(t)) {
+    return { category: 'Mixtapes', releaseType: 'mixtape' };
   }
 
   const isDeluxe = /\b(deluxe|extended|expanded|anniversary|complete edition|special edition|reissue|super deluxe)\b/i.test(
@@ -211,17 +229,17 @@ export function classifyRelease(
   );
   const hasEpWord = /\bep\b|\bmini[- ]?album\b/i.test(t);
   if (/\bspotify singles\b/i.test(t)) {
-    return { category: 'Singles', releaseType: 'single' };
+    return { category: 'Acoustic', releaseType: 'acoustic' };
   }
   const isCompilation =
     rawType === 'compile' ||
     rawType === 'compilation' ||
-    /\b(greatest hits|best of|anthology|past masters|complete recordings|singles collection|the essential|essential|box set|19\d{2}\s*[-–]\s*(?:19|20)\d{2}|20\d{2}\s*[-–]\s*20\d{2})\b/i.test(
+    /\b(greatest hits|best of|anthology|past masters|complete recordings|complete collection|singles collection|the essential|essential|box set|19\d{2}\s*[-–]\s*(?:19|20)\d{2}|20\d{2}\s*[-–]\s*20\d{2})\b/i.test(
       title
     );
   if (isCompilation && trackCount >= 4) {
     return {
-      category: 'Studio Albums',
+      category: 'Compilations',
       releaseType: 'compilation',
     };
   }
@@ -300,16 +318,13 @@ export function parseTrackVersion(trackTitle: string, release: Pick<RawRelease, 
 export function determineSongCategory(versionTag: string | null, releaseCategory: Category): Category {
   const v = (versionTag || '').toLowerCase();
   if (v.includes('smashup') || v.includes('mashup')) return 'Mashups';
+  if (v.includes('sped up') || v.includes('slowed') || v.includes('nightcore')) return 'Sped Up / Slowed';
+  if (v.includes('instrumental') || v.includes('acapella') || v.includes('karaoke')) return 'Instrumentals';
+  if (v.includes('acoustic') || v.includes('unplugged') || v.includes('stripped')) return 'Acoustic';
+  if (v.includes('demo') || v.includes('b-side') || v.includes('unreleased')) return 'Demos & Rarities';
   if ((v.includes('remix') || v.includes('mix')) && !isStudioMasterMixTag(v)) return 'Remixes';
   if (v.includes('live')) return 'Live Versions';
-  if (
-    v.includes('sped up') ||
-    v.includes('slowed') ||
-    v.includes('acoustic') ||
-    v.includes('demo') ||
-    v.includes('chill') ||
-    v.includes('instrumental')
-  ) {
+  if (v.includes('chill') || v.includes('radio edit') || v.includes('version')) {
     return 'Alternate Versions';
   }
   return releaseCategory;
@@ -387,9 +402,21 @@ async function hydrateSpotifyEmbedAlbum(
 function shouldKeepRelease(rel: RawRelease, prefs: ImportPreferences): boolean {
   if (rel.category === 'Live Versions') return prefs.includeLive;
   if (rel.category === 'Remixes') return prefs.includeRemixes;
+  if (rel.category === 'Acoustic') return Boolean(prefs.includeAcoustic ?? prefs.includeAlternate);
+  if (rel.category === 'Instrumentals') return Boolean(prefs.includeInstrumentals ?? prefs.includeAlternate);
+  if (rel.category === 'Sped Up / Slowed') return Boolean(prefs.includeSpedUp ?? prefs.includeAlternate);
+  if (rel.category === 'Demos & Rarities') return Boolean(prefs.includeDemos ?? prefs.includeAlternate);
+  if (rel.category === 'Features') return Boolean(prefs.includeFeatures);
+  if (rel.category === 'Compilations') return Boolean(prefs.includeCompilations);
   if (rel.category === 'Alternate Versions') return prefs.includeAlternate;
   if (rel.release_type === 'deluxe_album') return prefs.includeDeluxe;
-  if (rel.category === 'Studio Albums' || rel.category === 'EPs' || rel.category === 'Singles') {
+  if (
+    rel.category === 'Studio Albums' ||
+    rel.category === 'Mixtapes' ||
+    rel.category === 'EPs' ||
+    rel.category === 'Singles' ||
+    rel.category === 'Soundtracks'
+  ) {
     return prefs.includeCore;
   }
   return prefs.includeCore;
@@ -398,8 +425,19 @@ function shouldKeepRelease(rel: RawRelease, prefs: ImportPreferences): boolean {
 function shouldKeepTrack(songCat: Category, versionTag: string | null, prefs: ImportPreferences): boolean {
   if (songCat === 'Live Versions') return prefs.includeLive;
   if (songCat === 'Remixes') return prefs.includeRemixes;
+  if (songCat === 'Acoustic') return Boolean(prefs.includeAcoustic ?? prefs.includeAlternate);
+  if (songCat === 'Instrumentals') return Boolean(prefs.includeInstrumentals ?? prefs.includeAlternate);
+  if (songCat === 'Sped Up / Slowed') return Boolean(prefs.includeSpedUp ?? prefs.includeAlternate);
+  if (songCat === 'Demos & Rarities') return Boolean(prefs.includeDemos ?? prefs.includeAlternate);
+  if (songCat === 'Features') return Boolean(prefs.includeFeatures);
   if (songCat === 'Alternate Versions') return prefs.includeAlternate;
-  if (versionTag && /sped up|slowed|demo|acoustic/i.test(versionTag) && !prefs.includeAlternate) {
+  if (versionTag && /sped up|slowed/i.test(versionTag) && !(prefs.includeSpedUp ?? prefs.includeAlternate)) {
+    return false;
+  }
+  if (versionTag && /demo/i.test(versionTag) && !(prefs.includeDemos ?? prefs.includeAlternate)) {
+    return false;
+  }
+  if (versionTag && /acoustic/i.test(versionTag) && !(prefs.includeAcoustic ?? prefs.includeAlternate)) {
     return false;
   }
   return true;

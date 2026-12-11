@@ -33,8 +33,14 @@ export function AddArtistModal() {
   const [prefs, setPrefs] = useState<ImportPreferences>({
     includeCore: true,
     includeDeluxe: true,
+    includeCompilations: false,
     includeLive: false,
+    includeAcoustic: false,
     includeRemixes: false,
+    includeFeatures: false,
+    includeInstrumentals: false,
+    includeSpedUp: false,
+    includeDemos: false,
     includeAlternate: false,
   });
 
@@ -436,8 +442,33 @@ export function AddArtistModal() {
                   {[
                     { key: 'includeCore' as const, label: t.prefCore, sub: t.prefCoreSub },
                     { key: 'includeDeluxe' as const, label: t.prefDeluxe, sub: t.prefDeluxeSub },
+                    {
+                      key: 'includeCompilations' as const,
+                      label: lang === 'uk' ? 'Збірки (Compilations)' : 'Compilations',
+                      sub: lang === 'uk' ? 'Greatest Hits, Best Of, Anthology' : 'Greatest Hits, Best Of, Anthology',
+                    },
                     { key: 'includeLive' as const, label: t.prefLive, sub: t.prefLiveSub },
+                    {
+                      key: 'includeAcoustic' as const,
+                      label: lang === 'uk' ? 'Акустика / Unplugged' : 'Acoustic / Unplugged',
+                      sub: lang === 'uk' ? 'Acoustic, Stripped, Spotify Singles' : 'Acoustic, Stripped, Spotify Singles',
+                    },
                     { key: 'includeRemixes' as const, label: t.prefRemixes, sub: t.prefRemixesSub },
+                    {
+                      key: 'includeInstrumentals' as const,
+                      label: lang === 'uk' ? 'Інструментали / Акапели' : 'Instrumentals / Acapella',
+                      sub: lang === 'uk' ? 'Instrumental, Karaoke, Acapella' : 'Instrumental, Karaoke, Acapella',
+                    },
+                    {
+                      key: 'includeSpedUp' as const,
+                      label: 'Sped Up / Slowed',
+                      sub: lang === 'uk' ? 'Sped Up, Slowed + Reverb, Nightcore' : 'Sped Up, Slowed + Reverb, Nightcore',
+                    },
+                    {
+                      key: 'includeDemos' as const,
+                      label: lang === 'uk' ? 'Демо та раритети' : 'Demos & Rarities',
+                      sub: lang === 'uk' ? 'Demo, B-Sides, Unreleased, Vault' : 'Demo, B-Sides, Unreleased, Vault',
+                    },
                     { key: 'includeAlternate' as const, label: t.prefAlt, sub: t.prefAltSub },
                   ].map((item) => (
                     <label
@@ -446,7 +477,7 @@ export function AddArtistModal() {
                     >
                       <input
                         type="checkbox"
-                        checked={prefs[item.key]}
+                        checked={Boolean(prefs[item.key])}
                         onChange={() => togglePref(item.key)}
                         className="mt-0.5 accent-[#d95d4e]"
                       />

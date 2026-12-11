@@ -156,7 +156,10 @@ export function FilterBar({
           <SlidersHorizontal className="w-3.5 h-3.5" />
           {t.categoriesLabel}
         </span>
-        {CATEGORIES.map((cat) => {
+        {CATEGORIES.filter((cat) => {
+          if (!countsMap) return true;
+          return (countsMap[cat] ?? 0) > 0 || filters.categories.includes(cat);
+        }).map((cat) => {
           const active = filters.categories.includes(cat);
           const count = countsMap?.[cat] ?? 0;
           const metaStyle = CATEGORY_META[cat];

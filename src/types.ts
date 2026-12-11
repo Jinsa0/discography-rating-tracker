@@ -30,13 +30,21 @@ export interface AuthUser {
 
 export const CATEGORIES = [
   'Studio Albums',
+  'Mixtapes',
   'EPs',
   'Singles',
+  'Soundtracks',
+  'Compilations',
   'Playlists',
-  'Mashups',
-  'Covers',
+  'Features',
   'Live Versions',
+  'Acoustic',
   'Remixes',
+  'Instrumentals',
+  'Sped Up / Slowed',
+  'Demos & Rarities',
+  'Covers',
+  'Mashups',
   'Alternate Versions',
   'Other',
 ] as const;
@@ -53,6 +61,12 @@ export const CATEGORY_META: Record<
     accentClass: 'text-[#e09f5a]',
     badgeBg: 'bg-[#e09f5a]/15 text-[#e09f5a] border-[#e09f5a]/30',
   },
+  Mixtapes: {
+    ukLabel: 'Мікстейпи',
+    shortUk: 'Мікстейп',
+    accentClass: 'text-[#f59e0b]',
+    badgeBg: 'bg-[#f59e0b]/15 text-[#fbbf24] border-[#f59e0b]/30',
+  },
   EPs: {
     ukLabel: 'Мініальбоми',
     shortUk: 'EP',
@@ -65,23 +79,29 @@ export const CATEGORY_META: Record<
     accentClass: 'text-[#d95d4e]',
     badgeBg: 'bg-[#d95d4e]/15 text-[#e87c6f] border-[#d95d4e]/30',
   },
+  Soundtracks: {
+    ukLabel: 'Саундтреки / OST',
+    shortUk: 'OST',
+    accentClass: 'text-[#60a5fa]',
+    badgeBg: 'bg-[#60a5fa]/15 text-[#93c5fd] border-[#60a5fa]/30',
+  },
+  Compilations: {
+    ukLabel: 'Збірки',
+    shortUk: 'Збірка',
+    accentClass: 'text-[#a78bfa]',
+    badgeBg: 'bg-[#a78bfa]/15 text-[#c4b5fd] border-[#a78bfa]/30',
+  },
   Playlists: {
     ukLabel: 'Плейлисти',
     shortUk: 'Плейлист',
     accentClass: 'text-[#1db954]',
     badgeBg: 'bg-[#1db954]/15 text-[#34d399] border-[#1db954]/30',
   },
-  Mashups: {
-    ukLabel: 'Мешапи',
-    shortUk: 'Мешап',
-    accentClass: 'text-[#c97bb2]',
-    badgeBg: 'bg-[#c97bb2]/15 text-[#dca0ca] border-[#c97bb2]/30',
-  },
-  Covers: {
-    ukLabel: 'Кавери',
-    shortUk: 'Кавер',
-    accentClass: 'text-[#7fa8d9]',
-    badgeBg: 'bg-[#7fa8d9]/15 text-[#9ec0e8] border-[#7fa8d9]/30',
+  Features: {
+    ukLabel: 'Фіти / Гостьові',
+    shortUk: 'Фіт',
+    accentClass: 'text-[#ec4899]',
+    badgeBg: 'bg-[#ec4899]/15 text-[#f472b6] border-[#ec4899]/30',
   },
   'Live Versions': {
     ukLabel: 'Концертні версії',
@@ -89,11 +109,47 @@ export const CATEGORY_META: Record<
     accentClass: 'text-[#5fb38e]',
     badgeBg: 'bg-[#5fb38e]/15 text-[#7cc9a7] border-[#5fb38e]/30',
   },
+  Acoustic: {
+    ukLabel: 'Акустика / Unplugged',
+    shortUk: 'Акустика',
+    accentClass: 'text-[#34d399]',
+    badgeBg: 'bg-[#34d399]/15 text-[#6ee7b7] border-[#34d399]/30',
+  },
   Remixes: {
     ukLabel: 'Ремікси',
     shortUk: 'Ремікс',
     accentClass: 'text-[#9d8be0]',
     badgeBg: 'bg-[#9d8be0]/15 text-[#b8aaee] border-[#9d8be0]/30',
+  },
+  Instrumentals: {
+    ukLabel: 'Інструментали / Акапели',
+    shortUk: 'Інстр.',
+    accentClass: 'text-[#38bdf8]',
+    badgeBg: 'bg-[#38bdf8]/15 text-[#7dd3fc] border-[#38bdf8]/30',
+  },
+  'Sped Up / Slowed': {
+    ukLabel: 'Sped Up / Slowed',
+    shortUk: 'Sped Up',
+    accentClass: 'text-[#fb7185]',
+    badgeBg: 'bg-[#fb7185]/15 text-[#fda4af] border-[#fb7185]/30',
+  },
+  'Demos & Rarities': {
+    ukLabel: 'Демо та раритети',
+    shortUk: 'Демо',
+    accentClass: 'text-[#eab308]',
+    badgeBg: 'bg-[#eab308]/15 text-[#fde047] border-[#eab308]/30',
+  },
+  Covers: {
+    ukLabel: 'Кавери',
+    shortUk: 'Кавер',
+    accentClass: 'text-[#7fa8d9]',
+    badgeBg: 'bg-[#7fa8d9]/15 text-[#9ec0e8] border-[#7fa8d9]/30',
+  },
+  Mashups: {
+    ukLabel: 'Мешапи',
+    shortUk: 'Мешап',
+    accentClass: 'text-[#c97bb2]',
+    badgeBg: 'bg-[#c97bb2]/15 text-[#dca0ca] border-[#c97bb2]/30',
   },
   'Alternate Versions': {
     ukLabel: 'Альтернативні версії',
@@ -112,22 +168,36 @@ export const CATEGORY_META: Record<
 export type ReleaseType =
   | 'album'
   | 'deluxe_album'
+  | 'mixtape'
   | 'ep'
   | 'single'
-  | 'playlist'
-  | 'live'
+  | 'soundtrack'
   | 'compilation'
+  | 'playlist'
+  | 'feature'
+  | 'live'
+  | 'acoustic'
+  | 'remix'
+  | 'instrumental'
+  | 'sped_up'
   | 'demo'
   | 'other';
 
 export const RELEASE_TYPE_LABELS: Record<ReleaseType, string> = {
   album: 'Альбом',
   deluxe_album: 'Deluxe / Extended альбом',
+  mixtape: 'Мікстейп',
   ep: 'EP (мініальбом)',
   single: 'Сингл',
-  playlist: 'Плейлист',
-  live: 'Live-запис',
+  soundtrack: 'Саундтрек / OST',
   compilation: 'Збірка',
+  playlist: 'Плейлист',
+  feature: 'Фіт / Гостьовий',
+  live: 'Live-запис',
+  acoustic: 'Акустика / Unplugged',
+  remix: 'Ремікс',
+  instrumental: 'Інструментал / Акапела',
+  sped_up: 'Sped Up / Slowed',
   demo: 'Демо-альбом',
   other: 'Інше',
 };
@@ -135,8 +205,14 @@ export const RELEASE_TYPE_LABELS: Record<ReleaseType, string> = {
 export interface ImportPreferences {
   includeCore: boolean;
   includeDeluxe: boolean;
+  includeCompilations?: boolean;
   includeLive: boolean;
+  includeAcoustic?: boolean;
   includeRemixes: boolean;
+  includeFeatures?: boolean;
+  includeInstrumentals?: boolean;
+  includeSpedUp?: boolean;
+  includeDemos?: boolean;
   includeAlternate: boolean;
 }
 

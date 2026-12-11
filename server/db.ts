@@ -33,8 +33,18 @@ export function isReleaseSecondary(category: Category | string, releaseType: Rel
   return category === 'Alternate Versions' ||
     category === 'Remixes' ||
     category === 'Live Versions' ||
+    category === 'Acoustic' ||
+    category === 'Instrumentals' ||
+    category === 'Sped Up / Slowed' ||
+    category === 'Demos & Rarities' ||
+    category === 'Features' ||
     releaseType === 'live' ||
-    releaseType === 'demo'
+    releaseType === 'demo' ||
+    releaseType === 'acoustic' ||
+    releaseType === 'remix' ||
+    releaseType === 'instrumental' ||
+    releaseType === 'sped_up' ||
+    releaseType === 'feature'
     ? 1
     : 0;
 }
@@ -43,6 +53,11 @@ export function isSongSecondary(category: Category | string, versionTag: string 
   return category === 'Alternate Versions' ||
     category === 'Remixes' ||
     category === 'Live Versions' ||
+    category === 'Acoustic' ||
+    category === 'Instrumentals' ||
+    category === 'Sped Up / Slowed' ||
+    category === 'Demos & Rarities' ||
+    category === 'Features' ||
     Boolean(versionTag && versionTag.trim().length > 0)
     ? 1
     : 0;
