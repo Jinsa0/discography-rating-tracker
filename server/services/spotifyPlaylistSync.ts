@@ -11,20 +11,23 @@ interface SpotifyPlaylistItem {
   tracks?: { total?: number };
 }
 
+interface SpotifyTrackObject {
+  id?: string | null;
+  type?: string;
+  name?: string;
+  duration_ms?: number | null;
+  explicit?: boolean;
+  external_urls?: { spotify?: string };
+  album?: {
+    images?: Array<{ url?: string }>;
+  };
+  artists?: Array<{ name?: string }>;
+}
+
 interface SpotifyPlaylistTrackItem {
   is_local?: boolean;
-  track?: {
-    id?: string | null;
-    type?: string;
-    name?: string;
-    duration_ms?: number | null;
-    explicit?: boolean;
-    external_urls?: { spotify?: string };
-    album?: {
-      images?: Array<{ url?: string }>;
-    };
-    artists?: Array<{ name?: string }>;
-  } | null;
+  item?: SpotifyTrackObject | null;
+  track?: SpotifyTrackObject | null;
 }
 
 export interface PlaylistSyncProgress {
@@ -63,8 +66,22 @@ async function fetchSpotifyJson<T>(url: string, accessToken: string): Promise<T>
     signal: AbortSignal.timeout(15000),
   });
   if (res.status === 401 || res.status === 403) {
+    let detail = '';
+    try {
+      const body = await res.text();
+      if (body) detail = ` (${body.slice(0, 180)})`;
+    } catch {
+      // ignore
+    }
+    const path = (() => {
+      try {
+        return new URL(url).pathname;
+      } catch {
+        return url;
+      }
+    })();
     throw Object.assign(
-      new Error('Spotify playlist access denied. Please reconnect your Spotify Premium account.'),
+      new Error(`Spotify playlist access denied [${res.status} ${path}]${detail}. Please reconnect your Spotify Premium account.`),
       { statusCode: res.status, code: 'SPOTIFY_SCOPE_UPGRADE_REQUIRED' }
     );
   }
@@ -325,11 +342,11 @@ export async function syncPersonalSpotifyPlaylists(
       addedReleases++;
     }
 
-    // 2. Fetch playlist tracks (paginated)
-    const playlistTracks: SpotifyPlaylistTrackItem[] = [];
+    // 2. Fetch playlist items (paginated) — Spotify 2026 API uses /items with `item` (fallback `track`)
+    const playlistTracks: SpotifyTrackObject[] = [];
     let tracksUrl: string | null = `https://api.spotify.com/v1/playlists/${encodeURIComponent(
       pl.id
-    )}/tracks?limit=100`;
+    )}/items?limit=100`;
     let trackPages = 0;
     while (tracksUrl && trackPages < 20) {
       trackPages++;
@@ -337,11 +354,13 @@ export async function syncPersonalSpotifyPlaylists(
         items?: SpotifyPlaylistTrackItem[];
         next?: string | null;
       }>(tracksUrl, accessToken);
-      for (const item of tPage.items || []) {
-        if (!item || item.is_local || !item.track) continue;
-        if (item.track.type && item.track.type !== 'track') continue;
-        if (!item.track.id || !item.track.name) continue;
-        playlistTracks.push(item);
+      for (const row of tPage.items || []) {
+        if (!row || row.is_local) continue;
+        const tr = row.item ?? row.track;
+        if (!tr) continue;
+        if (tr.type && tr.type !== 'track') continue;
+        if (!tr.id || !tr.name) continue;
+        playlistTracks.push(tr);
       }
       tracksUrl = tPage.next || null;
     }
@@ -352,8 +371,7 @@ export async function syncPersonalSpotifyPlaylists(
     const seenTrackIdsInPlaylist = new Set<string>();
     let trackNumber = 0;
 
-    for (const item of playlistTracks) {
-      const tr = item.track!;
+    for (const tr of playlistTracks) {
       const trackSpotifyId = tr.id!;
       if (seenTrackIdsInPlaylist.has(trackSpotifyId)) continue;
       seenTrackIdsInPlaylist.add(trackSpotifyId);
