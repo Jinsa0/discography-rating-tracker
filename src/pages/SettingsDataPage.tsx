@@ -705,6 +705,14 @@ export function SettingsDataPage() {
                               {t.spotifyOauthConnectedBadge}:{' '}
                               <strong>{spotifyStatus.displayName || 'Spotify'}</strong>
                             </span>
+                            <a
+                              href="/api/player/spotify/connect"
+                              className="px-4 py-2 rounded-xl bg-[#1DB954]/15 hover:bg-[#1DB954]/25 border border-[#1DB954]/35 text-xs font-semibold text-[#34d399] inline-flex items-center gap-2 transition-colors"
+                            >
+                              <span>
+                                {lang === 'uk' ? 'Перепідключити Spotify' : 'Reconnect Spotify'}
+                              </span>
+                            </a>
                             <button
                               type="button"
                               disabled={disconnectingOauth}

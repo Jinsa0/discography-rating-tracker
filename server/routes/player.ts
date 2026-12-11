@@ -440,7 +440,23 @@ export function createPlayerRouter(getDbFn: () => Promise<Db>): Router {
             email?: string;
             images?: Array<{ url?: string }>;
           };
-          product = String(meData.product || 'free').toLowerCase();
+          const rawProduct = meData.product ? String(meData.product).toLowerCase() : '';
+          if (rawProduct === 'free' || rawProduct === 'open') {
+            product = 'free';
+          } else if (rawProduct) {
+            product = rawProduct;
+          } else {
+            // Spotify Development Mode apps may omit `product` from /v1/me even for Premium/Family accounts.
+            // Probe /v1/me/player to distinguish Premium from Free; only mark 'free' on explicit 403.
+            try {
+              const probeRes = await fetch('https://api.spotify.com/v1/me/player', {
+                headers: { Authorization: `Bearer ${tokenData.access_token}` },
+              });
+              product = probeRes.status === 403 ? 'free' : 'premium';
+            } catch {
+              product = 'premium';
+            }
+          }
           displayName = meData.display_name || meData.email || '';
           spotifyUserId = String(meData.id || '');
           avatarUrl = meData.images?.[0]?.url || '';
