@@ -58,7 +58,7 @@ function resolveTabFromLocation(search: string, hash: string): SettingsTab {
 }
 
 export function SettingsDataPage() {
-  const { refreshArtists } = useArtist();
+  const { refreshArtists, setSelectedArtistId } = useArtist();
   const { user, refreshMe } = useAuth();
   const { spotifyStatus, refreshSpotifyStatus } = usePlayer();
   const { t, lang } = usePreferences();
@@ -104,6 +104,8 @@ export function SettingsDataPage() {
   const [savingSpotify, setSavingSpotify] = useState(false);
   const [spotifyMsg, setSpotifyMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [disconnectingOauth, setDisconnectingOauth] = useState(false);
+  const [addingMySpotify, setAddingMySpotify] = useState(false);
+  const [mySpotifyMsg, setMySpotifyMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   // Collapsible states for Integrations cards
   const [tgOpen, setTgOpen] = useState(true);
@@ -728,6 +730,109 @@ export function SettingsDataPage() {
                           >
                             <span>{t.spotifyOauthConnectBtn}</span>
                           </a>
+                        )}
+                      </div>
+                    )}
+                    {spotifyStatus?.connected && spotifyStatus?.isPremium && (
+                      <div className="rounded-xl border border-[#1DB954]/35 bg-gradient-to-r from-[#1DB954]/12 via-[#1DB954]/5 to-transparent p-3.5 sm:p-4 space-y-2.5">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="space-y-1">
+                            <div className="text-xs sm:text-sm font-semibold text-[#f3efe6]">
+                              {lang === 'uk'
+                                ? 'Оцінюйте власні плейлисти Spotify як окремого виконавця'
+                                : 'Rate your own Spotify playlists as a dedicated artist'}
+                            </div>
+                            <p className="text-xs text-[#9ca3af] leading-relaxed">
+                              {spotifyStatus.hasPlaylistScope
+                                ? lang === 'uk'
+                                  ? 'У вас підключений Spotify Premium! Додайте свій Spotify-акаунт, щоб імпортувати власні плейлисти, приховувати зайві та синхронізувати оцінки з дискографією.'
+                                  : 'You have Spotify Premium connected! Add your Spotify account to import your own playlists, hide unwanted ones, and sync ratings with your discography.'
+                                : lang === 'uk'
+                                  ? 'Перепідключіть Spotify, щоб надати дозвіл на читання ваших плейлистів і додати себе як виконавця.'
+                                  : 'Reconnect Spotify to grant playlist read permissions and add your account as an artist.'}
+                            </p>
+                          </div>
+                          {spotifyStatus.hasPlaylistScope ? (
+                            <button
+                              type="button"
+                              disabled={addingMySpotify}
+                              onClick={async () => {
+                                setAddingMySpotify(true);
+                                setMySpotifyMsg(null);
+                                try {
+                                  const res = await api.addMySpotifyArtist();
+                                  const timer = window.setInterval(async () => {
+                                    try {
+                                      const st = await api.getJobStatus(res.jobId);
+                                      if (st.status === 'completed') {
+                                        window.clearInterval(timer);
+                                        setAddingMySpotify(false);
+                                        await refreshArtists();
+                                        await refreshSpotifyStatus();
+                                        setMySpotifyMsg({
+                                          type: 'ok',
+                                          text:
+                                            lang === 'uk'
+                                              ? `Готово! Додано плейлистів: +${st.addedReleases || 0}, нових треків: +${st.addedSongs || 0}.`
+                                              : `Done! Added playlists: +${st.addedReleases || 0}, new tracks: +${st.addedSongs || 0}.`,
+                                        });
+                                        if (st.artistId) {
+                                          setSelectedArtistId(st.artistId);
+                                        }
+                                      } else if (st.status === 'error') {
+                                        window.clearInterval(timer);
+                                        setAddingMySpotify(false);
+                                        setMySpotifyMsg({
+                                          type: 'err',
+                                          text: st.error || t.errorText,
+                                        });
+                                      }
+                                    } catch {
+                                      // retry
+                                    }
+                                  }, 600);
+                                } catch (err) {
+                                  setAddingMySpotify(false);
+                                  setMySpotifyMsg({
+                                    type: 'err',
+                                    text: err instanceof Error ? err.message : t.errorText,
+                                  });
+                                }
+                              }}
+                              className="px-4 py-2 rounded-xl bg-[#1DB954] hover:bg-[#1aa34a] disabled:opacity-50 text-[#0b0c10] text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors shrink-0 cursor-pointer"
+                            >
+                              {addingMySpotify && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                              <span>
+                                {spotifyStatus.personalSpotifyArtistId
+                                  ? lang === 'uk'
+                                    ? 'Оновити мої плейлисти'
+                                    : 'Sync My Playlists'
+                                  : lang === 'uk'
+                                    ? 'Додати мій Spotify'
+                                    : 'Add My Spotify'}
+                              </span>
+                            </button>
+                          ) : (
+                            <a
+                              href="/api/player/spotify/connect"
+                              className="px-4 py-2 rounded-xl bg-[#1DB954] hover:bg-[#1aa34a] text-[#0b0c10] text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors shrink-0"
+                            >
+                              <span>
+                                {lang === 'uk' ? 'Оновити дозвіл Spotify' : 'Grant Playlist Access'}
+                              </span>
+                            </a>
+                          )}
+                        </div>
+                        {mySpotifyMsg && (
+                          <div
+                            className={`text-xs px-3 py-2 rounded-lg border ${
+                              mySpotifyMsg.type === 'ok'
+                                ? 'bg-[#1DB954]/15 border-[#1DB954]/30 text-[#7cc9a7]'
+                                : 'bg-[#d95d4e]/15 border-[#d95d4e]/30 text-[#e87c6f]'
+                            }`}
+                          >
+                            {mySpotifyMsg.text}
+                          </div>
                         )}
                       </div>
                     )}

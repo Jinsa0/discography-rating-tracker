@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api';
 import { useArtist } from '../context/ArtistContext';
+import { usePlayer } from '../context/PlayerContext';
 import { usePreferences } from '../context/PreferencesContext';
 import type { GlobalStatsResponse } from '../types';
 import { SongRow } from '../components/SongRow';
@@ -31,7 +32,8 @@ import {
 
 export function ArtistsHubPage() {
   const { setSelectedArtistId, refreshArtists, openAddModal, openQuickRateModal } = useArtist();
-  const { t } = usePreferences();
+  const { spotifyStatus } = usePlayer();
+  const { t, lang } = usePreferences();
   const navigate = useNavigate();
 
   const [stats, setStats] = useState<GlobalStatsResponse | null>(null);
@@ -171,6 +173,28 @@ export function ArtistsHubPage() {
             >
               <Music2 className="w-4 h-4 text-[#e09f5a] shrink-0" />
               <span>{t.onboardingQuickRateCta}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (spotifyStatus?.personalSpotifyArtistId) {
+                  handleOpenArtist(spotifyStatus.personalSpotifyArtistId);
+                } else {
+                  openAddModal();
+                }
+              }}
+              className="px-4 py-3 rounded-xl bg-[#1db954]/15 hover:bg-[#1db954]/25 border border-[#1db954]/40 text-[#34d399] text-sm font-semibold inline-flex items-center justify-center gap-2 shrink-0 transition-colors cursor-pointer"
+            >
+              <Disc3 className="w-4 h-4 text-[#1db954] shrink-0" />
+              <span>
+                {spotifyStatus?.personalSpotifyArtistId
+                  ? lang === 'uk'
+                    ? 'Мій Spotify'
+                    : 'My Spotify'
+                  : lang === 'uk'
+                    ? 'Додати мій Spotify'
+                    : 'Add My Spotify'}
+              </span>
             </button>
           </div>
         </div>

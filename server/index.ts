@@ -24,7 +24,12 @@ import { checkAndNotifyNewBadges, computeUnlockedBadges, getUserBadgesPayload, M
 import { initTelegramBot, sendTelegramNotification } from './services/telegramBot.ts';
 import { createWsServer } from './ws.ts';
 import { searchArtistCandidates } from './services/artistSearch.ts';
-import { getJobStatus, startArtistImportJob } from './services/catalogBuilder.ts';
+import {
+  getJobStatus,
+  startArtistImportJob,
+  startPersonalSpotifyPlaylistSyncJob,
+} from './services/catalogBuilder.ts';
+import { ensurePersonalSpotifyArtist } from './services/spotifyPlaylistSync.ts';
 import { createRateLimiter, csrfProtection, decryptText, encryptText, slugifyNickname } from './services/security.ts';
 import { hasSpotifyCredentials, verifySpotifyCredentials } from './services/spotifyApi.ts';
 import {
@@ -479,17 +484,50 @@ async function queryArtistsSummary(db: Db, userId: number): Promise<ArtistSummar
         WHERE r.artist_id = a.id
           AND NOT EXISTS (SELECT 1 FROM user_hidden_releases uhr WHERE uhr.user_id = ? AND uhr.release_id = r.id)
       ) AS ratedReleases,
-      (SELECT COUNT(*) FROM songs s WHERE s.artist_id = a.id) AS totalSongs,
-      (
-        SELECT COUNT(*) FROM songs s
-        JOIN song_ratings sr ON sr.song_id = s.id AND sr.user_id = ? AND sr.rating IS NOT NULL
-        WHERE s.artist_id = a.id
-      ) AS ratedSongs,
-      (
-        SELECT ROUND(AVG(sr.rating), 1) FROM songs s
-        JOIN song_ratings sr ON sr.song_id = s.id AND sr.user_id = ? AND sr.rating IS NOT NULL
-        WHERE s.artist_id = a.id
-      ) AS averageSongRating,
+      CASE
+        WHEN a.artist_kind = 'spotify_user' THEN (
+          SELECT COUNT(DISTINCT rs.song_id)
+          FROM releases r
+          JOIN release_songs rs ON rs.release_id = r.id
+          WHERE r.artist_id = a.id
+            AND NOT EXISTS (SELECT 1 FROM user_hidden_releases uhr WHERE uhr.user_id = ? AND uhr.release_id = r.id)
+        )
+        ELSE (SELECT COUNT(*) FROM songs s WHERE s.artist_id = a.id)
+      END AS totalSongs,
+      CASE
+        WHEN a.artist_kind = 'spotify_user' THEN (
+          SELECT COUNT(DISTINCT rs.song_id)
+          FROM releases r
+          JOIN release_songs rs ON rs.release_id = r.id
+          JOIN song_ratings sr ON sr.song_id = rs.song_id AND sr.user_id = ? AND sr.rating IS NOT NULL
+          WHERE r.artist_id = a.id
+            AND NOT EXISTS (SELECT 1 FROM user_hidden_releases uhr WHERE uhr.user_id = ? AND uhr.release_id = r.id)
+        )
+        ELSE (
+          SELECT COUNT(*) FROM songs s
+          JOIN song_ratings sr ON sr.song_id = s.id AND sr.user_id = ? AND sr.rating IS NOT NULL
+          WHERE s.artist_id = a.id
+        )
+      END AS ratedSongs,
+      CASE
+        WHEN a.artist_kind = 'spotify_user' THEN (
+          SELECT ROUND(AVG(sr.rating), 1)
+          FROM song_ratings sr
+          WHERE sr.user_id = ? AND sr.rating IS NOT NULL
+            AND sr.song_id IN (
+              SELECT DISTINCT rs.song_id
+              FROM releases r
+              JOIN release_songs rs ON rs.release_id = r.id
+              WHERE r.artist_id = a.id
+                AND NOT EXISTS (SELECT 1 FROM user_hidden_releases uhr WHERE uhr.user_id = ? AND uhr.release_id = r.id)
+            )
+        )
+        ELSE (
+          SELECT ROUND(AVG(sr.rating), 1) FROM songs s
+          JOIN song_ratings sr ON sr.song_id = s.id AND sr.user_id = ? AND sr.rating IS NOT NULL
+          WHERE s.artist_id = a.id
+        )
+      END AS averageSongRating,
       (
         SELECT ROUND(AVG(rr.rating), 1) FROM releases r
         JOIN release_ratings rr ON rr.release_id = r.id AND rr.user_id = ? AND rr.rating IS NOT NULL
@@ -499,7 +537,21 @@ async function queryArtistsSummary(db: Db, userId: number): Promise<ArtistSummar
     FROM artists a
     JOIN user_artists ua ON ua.artist_id = a.id AND ua.user_id = ?
     ORDER BY ua.added_at ASC, a.id ASC`,
-    [userId, userId, userId, userId, userId, userId, userId, userId]
+    [
+      userId,
+      userId,
+      userId,
+      userId,
+      userId,
+      userId,
+      userId,
+      userId,
+      userId,
+      userId,
+      userId,
+      userId,
+      userId,
+    ]
   );
 
   return rows.map((r) => {
@@ -524,6 +576,8 @@ async function queryArtistsSummary(db: Db, userId: number): Promise<ArtistSummar
       mb_id: r.mb_id ? String(r.mb_id) : null,
       deezer_id: r.deezer_id ? String(r.deezer_id) : null,
       itunes_id: r.itunes_id ? String(r.itunes_id) : null,
+      artist_kind: r.artist_kind === 'spotify_user' ? 'spotify_user' : 'artist',
+      owner_user_id: r.owner_user_id != null ? Number(r.owner_user_id) : null,
       import_prefs: prefs,
       last_synced_at: r.last_synced_at ? String(r.last_synced_at) : null,
       created_at: String(r.created_at),
@@ -682,16 +736,55 @@ app.post('/api/artists/import', requireAuth, importRateLimit, async (req, res) =
   res.json({ jobId });
 });
 
+app.post('/api/artists/spotify-me', requireAuth, importRateLimit, async (req, res) => {
+  const db = await getDb();
+  try {
+    const { artistId } = await ensurePersonalSpotifyArtist(db, req.user!.id);
+    const jobId = startPersonalSpotifyPlaylistSyncJob(db, req.user!.id);
+    res.json({ jobId, artistId });
+  } catch (err) {
+    const status = (err as { statusCode?: number })?.statusCode || 500;
+    const code = (err as { code?: string })?.code;
+    res.status(status).json({
+      error: err instanceof Error ? err.message : 'Не вдалося додати ваш Spotify-акаунт.',
+      ...(code ? { code } : {}),
+    });
+  }
+});
+
 app.post('/api/artists/:id/sync', requireAuth, importRateLimit, async (req, res) => {
   const db = await getDb();
   const artistId = Number(req.params.id);
-  const exists = await db.get('SELECT 1 FROM user_artists WHERE user_id = ? AND artist_id = ?', [
-    req.user!.id,
-    artistId,
-  ]);
-  if (!exists) {
+  const row = await db.get<{ artist_kind?: string; owner_user_id?: number | null }>(
+    `SELECT a.artist_kind, a.owner_user_id
+     FROM user_artists ua
+     JOIN artists a ON a.id = ua.artist_id
+     WHERE ua.user_id = ? AND ua.artist_id = ?`,
+    [req.user!.id, artistId]
+  );
+  if (!row) {
     res.status(404).json({ error: 'Виконавця не знайдено у вашій бібліотеці.' });
     return;
+  }
+  if (row.artist_kind === 'spotify_user') {
+    if (row.owner_user_id && row.owner_user_id !== req.user!.id) {
+      res.status(403).json({ error: 'Синхронізувати особистий Spotify-профіль може лише його власник.' });
+      return;
+    }
+    try {
+      await ensurePersonalSpotifyArtist(db, req.user!.id);
+      const jobId = startPersonalSpotifyPlaylistSyncJob(db, req.user!.id);
+      res.json({ jobId });
+      return;
+    } catch (err) {
+      const status = (err as { statusCode?: number })?.statusCode || 500;
+      const code = (err as { code?: string })?.code;
+      res.status(status).json({
+        error: err instanceof Error ? err.message : 'Не вдалося синхронізувати плейлисти Spotify.',
+        ...(code ? { code } : {}),
+      });
+      return;
+    }
   }
   const jobId = startArtistImportJob(db, {
     userId: req.user!.id,
@@ -1606,15 +1699,39 @@ app.get('/api/songs', requireAuth, async (req, res) => {
   const sortBy = String(req.query.sortBy || 'release_date');
   const sortDir = String(req.query.sortDir || 'desc').toLowerCase() === 'asc' ? 'ASC' : 'DESC';
 
+  let isSpotifyUserArtist = false;
+  if (artistId) {
+    const aRow = await db.get<{ artist_kind?: string }>(
+      'SELECT artist_kind FROM artists WHERE id = ? LIMIT 1',
+      [artistId]
+    );
+    isSpotifyUserArtist = aRow?.artist_kind === 'spotify_user';
+  }
+
   const where: string[] = [
     artistId
-      ? 's.artist_id = ? AND ua.user_id IS NOT NULL'
+      ? isSpotifyUserArtist
+        ? `EXISTS (
+            SELECT 1 FROM release_songs rs_pl
+            JOIN releases r_pl ON r_pl.id = rs_pl.release_id
+            WHERE rs_pl.song_id = s.id
+              AND r_pl.artist_id = ?
+              AND NOT EXISTS (
+                SELECT 1 FROM user_hidden_releases uhr_pl
+                WHERE uhr_pl.user_id = ? AND uhr_pl.release_id = r_pl.id
+              )
+          )`
+        : 's.artist_id = ? AND ua.user_id IS NOT NULL'
       : '(ua.user_id IS NOT NULL OR sr.rating IS NOT NULL)',
   ];
   const params: (string | number)[] = [userId, userId, userId];
 
   if (artistId) {
-    params.push(artistId);
+    if (isSpotifyUserArtist) {
+      params.push(artistId, userId);
+    } else {
+      params.push(artistId);
+    }
   }
   if (standaloneOnly && !artistId) {
     where.push('ua.artist_id IS NULL AND sr.rating IS NOT NULL');

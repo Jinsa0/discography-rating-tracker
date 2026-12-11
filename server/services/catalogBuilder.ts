@@ -17,6 +17,10 @@ import {
   searchArtistCandidates,
 } from './artistSearch.ts';
 import { fetchFullArtistCatalogSpotifyApi, hasSpotifyCredentials } from './spotifyApi.ts';
+import {
+  mergePlaylistSongsIntoCanonicalSong,
+  syncPersonalSpotifyPlaylists,
+} from './spotifyPlaylistSync.ts';
 
 const UA = 'UniversalDiscographyTracker/2.0 (local-personal-catalog)';
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -37,6 +41,57 @@ export function getJobStatus(jobId: string, userId: number): ImportJobStatus | n
   if (!j || j.userId !== userId) return null;
   const { userId: _u, updatedAt: _t, ...rest } = j;
   return rest;
+}
+
+export function startPersonalSpotifyPlaylistSyncJob(db: Db, userId: number): string {
+  pruneOldJobs();
+  const jobId = crypto.randomUUID();
+  const initial: ImportJobStatus & { userId: number; updatedAt: number } = {
+    jobId,
+    userId,
+    updatedAt: Date.now(),
+    status: 'running',
+    percent: 2,
+    stage: 'Connecting to Spotify…',
+    processedReleases: 0,
+    totalReleases: 0,
+  };
+  jobs.set(jobId, initial);
+
+  const update = (patch: Partial<ImportJobStatus>) => {
+    const cur = jobs.get(jobId);
+    if (!cur) return;
+    jobs.set(jobId, { ...cur, ...patch, updatedAt: Date.now() });
+  };
+
+  void syncPersonalSpotifyPlaylists(db, userId, (p) => {
+    update({
+      percent: p.percent,
+      stage: p.stage,
+      processedReleases: p.processedReleases,
+      totalReleases: p.totalReleases,
+    });
+  })
+    .then((result) => {
+      update({
+        status: 'completed',
+        percent: 100,
+        stage: 'Done!',
+        artistId: result.artistId,
+        artistSlug: result.artistSlug,
+        artistName: result.artistName,
+        addedReleases: result.addedReleases,
+        addedSongs: result.addedSongs,
+      });
+    })
+    .catch((err) => {
+      update({
+        status: 'error',
+        error: err instanceof Error ? err.message : 'Failed to sync Spotify playlists',
+      });
+    });
+
+  return jobId;
 }
 
 interface RawTrack {
@@ -1176,6 +1231,7 @@ async function persistArtistCatalog(
             [track.spotify_id, releaseId, songId]
           );
           existingSong.spotify_id = track.spotify_id;
+          await mergePlaylistSongsIntoCanonicalSong(db, songId, track.spotify_id);
         }
       } else {
         const insSong = await db.run(
@@ -1204,6 +1260,9 @@ async function persistArtistCatalog(
         songId = insSong.lastInsertRowid;
         songMap.set(canonicalKey, { id: songId, spotify_id: track.spotify_id, duration_ms: track.duration_ms });
         addedSongs++;
+        if (track.spotify_id) {
+          await mergePlaylistSongsIntoCanonicalSong(db, songId, track.spotify_id);
+        }
       }
 
       pendingLinks.push({

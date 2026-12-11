@@ -32,6 +32,7 @@ export const CATEGORIES = [
   'Studio Albums',
   'EPs',
   'Singles',
+  'Playlists',
   'Mashups',
   'Covers',
   'Live Versions',
@@ -63,6 +64,12 @@ export const CATEGORY_META: Record<
     shortUk: 'Сингл',
     accentClass: 'text-[#d95d4e]',
     badgeBg: 'bg-[#d95d4e]/15 text-[#e87c6f] border-[#d95d4e]/30',
+  },
+  Playlists: {
+    ukLabel: 'Плейлисти',
+    shortUk: 'Плейлист',
+    accentClass: 'text-[#1db954]',
+    badgeBg: 'bg-[#1db954]/15 text-[#34d399] border-[#1db954]/30',
   },
   Mashups: {
     ukLabel: 'Мешапи',
@@ -107,6 +114,7 @@ export type ReleaseType =
   | 'deluxe_album'
   | 'ep'
   | 'single'
+  | 'playlist'
   | 'live'
   | 'compilation'
   | 'demo'
@@ -117,6 +125,7 @@ export const RELEASE_TYPE_LABELS: Record<ReleaseType, string> = {
   deluxe_album: 'Deluxe / Extended альбом',
   ep: 'EP (мініальбом)',
   single: 'Сингл',
+  playlist: 'Плейлист',
   live: 'Live-запис',
   compilation: 'Збірка',
   demo: 'Демо-альбом',
@@ -131,6 +140,8 @@ export interface ImportPreferences {
   includeAlternate: boolean;
 }
 
+export type ArtistKind = 'artist' | 'spotify_user';
+
 export interface ArtistSummary {
   id: number;
   slug: string;
@@ -141,6 +152,8 @@ export interface ArtistSummary {
   mb_id: string | null;
   deezer_id: string | null;
   itunes_id: string | null;
+  artist_kind?: ArtistKind;
+  owner_user_id?: number | null;
   import_prefs: ImportPreferences;
   last_synced_at: string | null;
   created_at: string;
@@ -812,6 +825,10 @@ export interface SpotifyOAuthStatus {
   product: string | null;
   displayName: string | null;
   redirectUri: string;
+  hasPlaylistScope?: boolean;
+  spotifyUserId?: string | null;
+  spotifyAvatarUrl?: string | null;
+  personalSpotifyArtistId?: number | null;
 }
 
 export interface PublicStatsResponse {

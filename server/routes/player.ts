@@ -12,6 +12,8 @@ const SPOTIFY_OAUTH_SCOPES = [
   'user-read-private',
   'user-read-playback-state',
   'user-modify-playback-state',
+  'playlist-read-private',
+  'playlist-read-collaborative',
 ].join(' ');
 
 export function extractYoutubeVideoId(input: string): string | null {
@@ -130,10 +132,91 @@ export async function clearSpotifyOAuthSettings(db: Db, userId: number): Promise
     'spotify_oauth_expires_at',
     'spotify_oauth_product',
     'spotify_oauth_display_name',
+    'spotify_oauth_user_id',
+    'spotify_oauth_avatar_url',
+    'spotify_oauth_scopes',
   ];
   for (const key of keys) {
     await db.run('DELETE FROM user_settings WHERE user_id = ? AND key = ?', [userId, key]);
   }
+}
+
+export async function getValidSpotifyUserToken(
+  db: Db,
+  userId: number
+): Promise<{
+  accessToken: string;
+  isPremium: boolean;
+  product: string;
+  scopes: string;
+  spotifyUserId: string | null;
+  displayName: string | null;
+  avatarUrl: string | null;
+}> {
+  let accessToken = await getUserSetting(db, userId, 'spotify_oauth_access_token');
+  const refreshToken = await getUserSetting(db, userId, 'spotify_oauth_refresh_token');
+  const expiresAtStr = await getUserSetting(db, userId, 'spotify_oauth_expires_at');
+  const product = ((await getUserSetting(db, userId, 'spotify_oauth_product')) || 'free').toLowerCase();
+  const scopes = (await getUserSetting(db, userId, 'spotify_oauth_scopes')) || '';
+  const spotifyUserId = (await getUserSetting(db, userId, 'spotify_oauth_user_id')) || null;
+  const displayName = (await getUserSetting(db, userId, 'spotify_oauth_display_name')) || null;
+  const avatarUrl = (await getUserSetting(db, userId, 'spotify_oauth_avatar_url')) || null;
+  const expiresAt = Number(expiresAtStr || 0);
+
+  if (!accessToken && !refreshToken) {
+    throw Object.assign(new Error('Spotify account not connected'), { statusCode: 401 });
+  }
+
+  if (!accessToken || Date.now() >= expiresAt - 60_000) {
+    if (!refreshToken) {
+      throw Object.assign(new Error('Spotify token expired'), { statusCode: 401 });
+    }
+    const creds = await getSpotifyCredentials(db, userId);
+    if (!creds) {
+      throw Object.assign(new Error('Missing Spotify client credentials'), { statusCode: 400 });
+    }
+    const basic = Buffer.from(`${creds.clientId}:${creds.clientSecret}`).toString('base64');
+    const refreshRes = await fetch('https://accounts.spotify.com/api/token', {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${basic}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: new URLSearchParams({
+        grant_type: 'refresh_token',
+        refresh_token: refreshToken,
+      }),
+    });
+    if (!refreshRes.ok) {
+      throw Object.assign(new Error('Failed to refresh Spotify token'), { statusCode: 401 });
+    }
+    const refreshData = (await refreshRes.json()) as {
+      access_token: string;
+      refresh_token?: string;
+      expires_in?: number;
+      scope?: string;
+    };
+    accessToken = refreshData.access_token;
+    const newExpiresAt = Date.now() + Number(refreshData.expires_in || 3600) * 1000;
+    await setUserSetting(db, userId, 'spotify_oauth_access_token', accessToken);
+    if (refreshData.refresh_token) {
+      await setUserSetting(db, userId, 'spotify_oauth_refresh_token', refreshData.refresh_token);
+    }
+    if (refreshData.scope) {
+      await setUserSetting(db, userId, 'spotify_oauth_scopes', refreshData.scope);
+    }
+    await setUserSetting(db, userId, 'spotify_oauth_expires_at', String(newExpiresAt));
+  }
+
+  return {
+    accessToken,
+    isPremium: product === 'premium',
+    product,
+    scopes,
+    spotifyUserId,
+    displayName,
+    avatarUrl,
+  };
 }
 
 export function createPlayerRouter(getDbFn: () => Promise<Db>): Router {
@@ -221,8 +304,18 @@ export function createPlayerRouter(getDbFn: () => Promise<Db>): Router {
       const refreshToken = await getUserSetting(db, userId, 'spotify_oauth_refresh_token');
       const product = (await getUserSetting(db, userId, 'spotify_oauth_product')) || null;
       const displayName = (await getUserSetting(db, userId, 'spotify_oauth_display_name')) || null;
+      const spotifyUserId = (await getUserSetting(db, userId, 'spotify_oauth_user_id')) || null;
+      const spotifyAvatarUrl = (await getUserSetting(db, userId, 'spotify_oauth_avatar_url')) || null;
+      const scopes = (await getUserSetting(db, userId, 'spotify_oauth_scopes')) || '';
       const connected = Boolean(accessToken || refreshToken);
       const redirectUri = `${getRequestOrigin(req)}/api/player/spotify/callback`;
+      const personalArtist = await db.get<{ id: number }>(
+        `SELECT a.id FROM artists a
+         INNER JOIN user_artists ua ON ua.artist_id = a.id
+         WHERE ua.user_id = ? AND a.artist_kind = 'spotify_user' AND a.owner_user_id = ?
+         LIMIT 1`,
+        [userId, userId]
+      );
 
       return res.json({
         configured: creds !== null,
@@ -231,6 +324,10 @@ export function createPlayerRouter(getDbFn: () => Promise<Db>): Router {
         product,
         displayName,
         redirectUri,
+        hasPlaylistScope: connected && scopes.split(/\s+/).includes('playlist-read-private'),
+        spotifyUserId,
+        spotifyAvatarUrl,
+        personalSpotifyArtistId: personalArtist?.id ?? null,
       });
     } catch (err) {
       return res.status(500).json({
@@ -323,23 +420,30 @@ export function createPlayerRouter(getDbFn: () => Promise<Db>): Router {
         access_token: string;
         refresh_token?: string;
         expires_in?: number;
+        scope?: string;
       };
       const expiresAt = Date.now() + Number(tokenData.expires_in || 3600) * 1000;
 
       let product = 'free';
       let displayName = '';
+      let spotifyUserId = '';
+      let avatarUrl = '';
       try {
         const meRes = await fetch('https://api.spotify.com/v1/me', {
           headers: { Authorization: `Bearer ${tokenData.access_token}` },
         });
         if (meRes.ok) {
           const meData = (await meRes.json()) as {
+            id?: string;
             product?: string;
             display_name?: string;
             email?: string;
+            images?: Array<{ url?: string }>;
           };
           product = String(meData.product || 'free').toLowerCase();
           displayName = meData.display_name || meData.email || '';
+          spotifyUserId = String(meData.id || '');
+          avatarUrl = meData.images?.[0]?.url || '';
         }
       } catch {
         // Non-fatal; user still connected
@@ -352,8 +456,14 @@ export function createPlayerRouter(getDbFn: () => Promise<Db>): Router {
       await setUserSetting(db, userId, 'spotify_oauth_expires_at', String(expiresAt));
       await setUserSetting(db, userId, 'spotify_oauth_product', product);
       await setUserSetting(db, userId, 'spotify_oauth_display_name', displayName);
+      if (spotifyUserId) {
+        await setUserSetting(db, userId, 'spotify_oauth_user_id', spotifyUserId);
+      }
+      await setUserSetting(db, userId, 'spotify_oauth_avatar_url', avatarUrl);
+      await setUserSetting(db, userId, 'spotify_oauth_scopes', tokenData.scope || SPOTIFY_OAUTH_SCOPES);
 
-      return res.redirect('/settings?spotify_oauth=ok');
+      const premiumParam = product === 'premium' ? '&is_premium=1' : '';
+      return res.redirect(`/settings?tab=integrations&spotify_oauth=ok${premiumParam}`);
     } catch {
       return res.redirect('/settings?spotify_oauth=error');
     }

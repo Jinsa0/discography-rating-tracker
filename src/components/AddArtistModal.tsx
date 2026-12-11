@@ -13,12 +13,14 @@ import {
 } from 'lucide-react';
 import { api } from '../api';
 import { useArtist } from '../context/ArtistContext';
+import { usePlayer } from '../context/PlayerContext';
 import { usePreferences } from '../context/PreferencesContext';
 import type { ArtistCandidate, ImportJobStatus, ImportPreferences } from '../types';
 
 export function AddArtistModal() {
   const { isAddModalOpen, closeAddModal, refreshArtists, setSelectedArtistId } = useArtist();
-  const { t } = usePreferences();
+  const { spotifyStatus, refreshSpotifyStatus } = usePlayer();
+  const { t, lang } = usePreferences();
   const navigate = useNavigate();
 
   const [query, setQuery] = useState('');
@@ -84,6 +86,34 @@ export function AddArtistModal() {
   }, [jobId, refreshArtists, setSelectedArtistId, closeAddModal, navigate]);
 
   if (!isAddModalOpen) return null;
+
+  const handleAddMySpotify = async () => {
+    setSearchError(null);
+    if (!spotifyStatus?.connected || !spotifyStatus?.isPremium) {
+      closeAddModal();
+      navigate('/settings?tab=integrations');
+      return;
+    }
+    if (!spotifyStatus.hasPlaylistScope) {
+      window.location.href = '/api/player/spotify/connect';
+      return;
+    }
+    try {
+      const res = await api.addMySpotifyArtist();
+      setJobId(res.jobId);
+      setJobStatus({
+        jobId: res.jobId,
+        status: 'running',
+        percent: 2,
+        stage: lang === 'uk' ? 'Підключення до Spotify…' : 'Connecting to Spotify…',
+        processedReleases: 0,
+        totalReleases: 0,
+      });
+      void refreshSpotifyStatus();
+    } catch (err) {
+      setSearchError(err instanceof Error ? err.message : t.errorText);
+    }
+  };
 
   const handleSearch = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -254,6 +284,58 @@ export function AddArtistModal() {
             </div>
           ) : (
             <>
+              <div className="rounded-xl border border-[#1db954]/30 bg-gradient-to-r from-[#1db954]/10 via-[#1db954]/5 to-transparent p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-sm font-semibold text-[#f3efe6]">
+                      {lang === 'uk'
+                        ? 'Додати мій Spotify-акаунт (Плейлисти)'
+                        : 'Add My Spotify Account (Playlists)'}
+                    </span>
+                    <span className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-[#1db954]/20 text-[#34d399] border border-[#1db954]/35">
+                      Spotify Premium
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#9ca3af] mt-1 leading-snug">
+                    {spotifyStatus?.connected && spotifyStatus?.isPremium
+                      ? spotifyStatus.hasPlaylistScope
+                        ? lang === 'uk'
+                          ? 'Імпортуйте власні плейлисти як релізи та оцінюйте їх разом із піснями з дискографії.'
+                          : 'Import your own playlists as releases and rate them synced with your discography.'
+                        : lang === 'uk'
+                          ? 'Потрібно оновити дозвіл Spotify для читання ваших плейлистів.'
+                          : 'Reconnect Spotify to grant permission to read your playlists.'
+                      : lang === 'uk'
+                        ? 'Доступно лише для підписників Spotify Premium. Підключіть акаунт у Налаштуваннях.'
+                        : 'Available for Spotify Premium subscribers only. Connect your account in Settings.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleAddMySpotify()}
+                  className="h-9 px-3.5 rounded-xl bg-[#1db954] hover:bg-[#1aa34a] text-[#0b0c10] font-semibold text-xs inline-flex items-center justify-center gap-1.5 transition-colors shrink-0"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>
+                    {spotifyStatus?.connected && spotifyStatus?.isPremium
+                      ? spotifyStatus.hasPlaylistScope
+                        ? spotifyStatus.personalSpotifyArtistId
+                          ? lang === 'uk'
+                            ? 'Синхронізувати мій Spotify'
+                            : 'Sync My Spotify'
+                          : lang === 'uk'
+                            ? 'Додати мій Spotify'
+                            : 'Add My Spotify'
+                        : lang === 'uk'
+                          ? 'Оновити дозвіл'
+                          : 'Grant Access'
+                      : lang === 'uk'
+                        ? 'Підключити Premium'
+                        : 'Connect Premium'}
+                  </span>
+                </button>
+              </div>
+
               <form onSubmit={handleSearch} className="flex flex-col sm:flex-row gap-2">
                 <div className="relative flex-1 min-w-0">
                   <Search className="w-4 h-4 text-[#6b7280] absolute left-3.5 top-1/2 -translate-y-1/2" />

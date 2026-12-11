@@ -85,8 +85,13 @@ export function ArtistDropdown() {
                 )}
               </div>
               <div className="hidden min-[460px]:block min-w-0 flex-1 text-left">
-                <div className="text-xs sm:text-sm font-semibold text-[#f3efe6] truncate">
-                  {selectedArtist.name}
+                <div className="text-xs sm:text-sm font-semibold text-[#f3efe6] truncate flex items-center gap-1.5">
+                  <span className="truncate">{selectedArtist.name}</span>
+                  {selectedArtist.artist_kind === 'spotify_user' && (
+                    <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-[#1db954]/20 text-[#34d399] border border-[#1db954]/35 shrink-0">
+                      Spotify
+                    </span>
+                  )}
                 </div>
                 <div className="text-[10px] font-mono-num text-[#9ca3af] leading-none truncate">
                   {selectedArtist.ratedSongs}/{selectedArtist.totalSongs} • {selectedArtist.completionPercent}%

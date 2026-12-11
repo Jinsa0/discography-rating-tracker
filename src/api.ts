@@ -168,6 +168,10 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  addMySpotifyArtist: () =>
+    request<{ jobId: string; artistId: number }>('/api/artists/spotify-me', {
+      method: 'POST',
+    }),
   syncArtist: (
     artistId: number,
     options?: { prefs?: ImportPreferences; skipSpotifyApi?: boolean }

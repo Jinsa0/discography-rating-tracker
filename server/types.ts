@@ -32,6 +32,7 @@ export const CATEGORIES = [
   'Studio Albums',
   'EPs',
   'Singles',
+  'Playlists',
   'Mashups',
   'Covers',
   'Live Versions',
@@ -47,6 +48,7 @@ export type ReleaseType =
   | 'deluxe_album'
   | 'ep'
   | 'single'
+  | 'playlist'
   | 'live'
   | 'compilation'
   | 'demo'
@@ -68,6 +70,8 @@ export const DEFAULT_IMPORT_PREFS: ImportPreferences = {
   includeAlternate: false,
 };
 
+export type ArtistKind = 'artist' | 'spotify_user';
+
 export interface ArtistSummary {
   id: number;
   slug: string;
@@ -78,6 +82,8 @@ export interface ArtistSummary {
   mb_id: string | null;
   deezer_id: string | null;
   itunes_id: string | null;
+  artist_kind?: ArtistKind;
+  owner_user_id?: number | null;
   import_prefs: ImportPreferences;
   last_synced_at: string | null;
   created_at: string;
