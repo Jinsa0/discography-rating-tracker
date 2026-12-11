@@ -106,6 +106,8 @@ export function SettingsDataPage() {
   const [disconnectingOauth, setDisconnectingOauth] = useState(false);
   const [addingMySpotify, setAddingMySpotify] = useState(false);
   const [mySpotifyMsg, setMySpotifyMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [excludePlaylistsFromStats, setExcludePlaylistsFromStats] = useState(true);
+  const [savingPlaylistPref, setSavingPlaylistPref] = useState(false);
 
   // Collapsible states for Integrations cards
   const [tgOpen, setTgOpen] = useState(true);
@@ -121,6 +123,9 @@ export function SettingsDataPage() {
       .then((s) => {
         setHasSpotifyApi(s.hasSpotifyApi);
         setMaskedCid(s.spotifyClientIdMasked);
+        if (typeof s.excludePlaylistsFromStats === 'boolean') {
+          setExcludePlaylistsFromStats(s.excludePlaylistsFromStats);
+        }
       })
       .catch(() => {});
   }, []);
@@ -842,6 +847,47 @@ export function SettingsDataPage() {
                             {mySpotifyMsg.text}
                           </div>
                         )}
+                        <label className="flex items-center justify-between gap-3 pt-2 border-t border-white/[0.08] cursor-pointer">
+                          <div className="min-w-0">
+                            <div className="text-xs font-medium text-[#f3efe6]">
+                              {lang === 'uk'
+                                ? 'Не враховувати мої плейлисти в аналітиці та статистиці'
+                                : 'Exclude my playlists from analytics & stats'}
+                            </div>
+                            <div className="text-[11px] text-[#9ca3af]">
+                              {lang === 'uk'
+                                ? 'Плейлисти не будуть рахуватися як альбоми в глобальній статистиці та топах.'
+                                : 'Playlists will not be counted as albums in global stats and top lists.'}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={excludePlaylistsFromStats}
+                            disabled={savingPlaylistPref}
+                            onClick={async () => {
+                              const next = !excludePlaylistsFromStats;
+                              setExcludePlaylistsFromStats(next);
+                              setSavingPlaylistPref(true);
+                              try {
+                                await api.updatePreferencesSettings({ excludePlaylistsFromStats: next });
+                              } catch {
+                                setExcludePlaylistsFromStats(!next);
+                              } finally {
+                                setSavingPlaylistPref(false);
+                              }
+                            }}
+                            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                              excludePlaylistsFromStats ? 'bg-[#1DB954]' : 'bg-white/15'
+                            }`}
+                          >
+                            <span
+                              className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                                excludePlaylistsFromStats ? 'translate-x-6' : 'translate-x-1'
+                              }`}
+                            />
+                          </button>
+                        </label>
                       </div>
                     )}
                   </div>

@@ -844,15 +844,28 @@ app.delete('/api/artists/:id', requireAuth, async (req, res) => {
   res.json({ ok: true, deletedArtistId: artistId });
 });
 
+async function shouldExcludePlaylistsFromStats(db: Db, userId: number): Promise<boolean> {
+  const val = await getUserSetting(db, userId, 'exclude_playlists_from_stats');
+  return val !== '0';
+}
+
 app.get('/api/global/stats', requireAuth, async (req, res) => {
   const db = await getDb();
   const userId = req.user!.id;
+  const excludePlaylists = await shouldExcludePlaylistsFromStats(db, userId);
   const artists = await queryArtistsSummary(db, userId);
-  const totalArtists = artists.length;
-  const totalSongs = artists.reduce((sum, a) => sum + a.totalSongs, 0);
-  const ratedSongs = artists.reduce((sum, a) => sum + a.ratedSongs, 0);
-  const totalReleases = artists.reduce((sum, a) => sum + a.totalReleases, 0);
-  const ratedReleases = artists.reduce((sum, a) => sum + a.ratedReleases, 0);
+  const statsArtists = excludePlaylists
+    ? artists.filter((a) => a.artist_kind !== 'spotify_user')
+    : artists;
+  const totalArtists = statsArtists.length;
+  const totalSongs = statsArtists.reduce((sum, a) => sum + a.totalSongs, 0);
+  const ratedSongs = statsArtists.reduce((sum, a) => sum + a.ratedSongs, 0);
+  const totalReleases = statsArtists.reduce((sum, a) => sum + a.totalReleases, 0);
+  const ratedReleases = statsArtists.reduce((sum, a) => sum + a.ratedReleases, 0);
+  const plRelFilter = excludePlaylists
+    ? "AND r.release_type != 'playlist' AND r.category != 'Playlists'"
+    : '';
+  const plSongFilter = excludePlaylists ? "AND s.category != 'Playlists'" : '';
 
   const avgRow = await db.get<{ overallAvgSong: number | null; overallAvgRelease: number | null }>(
     `SELECT
@@ -862,6 +875,7 @@ app.get('/api/global/stats', requireAuth, async (req, res) => {
         JOIN songs s ON s.id = sr.song_id
         JOIN user_artists ua ON ua.artist_id = s.artist_id AND ua.user_id = ?
         WHERE sr.user_id = ? AND sr.rating IS NOT NULL
+          ${plSongFilter}
       ) AS overallAvgSong,
       (
         SELECT ROUND(AVG(rr.rating), 1)
@@ -869,6 +883,7 @@ app.get('/api/global/stats', requireAuth, async (req, res) => {
         JOIN releases r ON r.id = rr.release_id
         JOIN user_artists ua ON ua.artist_id = r.artist_id AND ua.user_id = ?
         WHERE rr.user_id = ? AND rr.rating IS NOT NULL
+          ${plRelFilter}
           AND NOT EXISTS (SELECT 1 FROM user_hidden_releases uhr WHERE uhr.user_id = ? AND uhr.release_id = r.id)
       ) AS overallAvgRelease`,
     [userId, userId, userId, userId, userId]
@@ -934,6 +949,7 @@ app.get('/api/global/stats', requireAuth, async (req, res) => {
     LEFT JOIN release_best_tracks rbt ON rbt.release_id = r.id AND rbt.user_id = ?
     LEFT JOIN songs bs ON bs.id = rbt.song_id
     WHERE NOT EXISTS (SELECT 1 FROM user_hidden_releases uhr WHERE uhr.user_id = ? AND uhr.release_id = r.id)
+      ${plRelFilter}
     ORDER BY rr.rating DESC, rr.updated_at DESC
     LIMIT 12`,
     [userId, userId, userId, userId, userId, userId, userId]
@@ -1042,13 +1058,18 @@ app.get('/api/stats', requireAuth, async (req, res) => {
   const db = await getDb();
   const userId = req.user!.id;
   const artistId = parseArtistIdParam(req.query.artistId);
+  const excludePlaylists = !artistId && (await shouldExcludePlaylistsFromStats(db, userId));
 
   const scopeSong = artistId
     ? 'JOIN user_artists ua ON ua.artist_id = s.artist_id AND ua.user_id = ? WHERE s.artist_id = ?'
-    : 'JOIN user_artists ua ON ua.artist_id = s.artist_id AND ua.user_id = ?';
+    : `JOIN user_artists ua ON ua.artist_id = s.artist_id AND ua.user_id = ?${
+        excludePlaylists ? " WHERE s.category != 'Playlists'" : ''
+      }`;
   const scopeRel = artistId
     ? 'JOIN user_artists ua ON ua.artist_id = r.artist_id AND ua.user_id = ? WHERE r.artist_id = ?'
-    : 'JOIN user_artists ua ON ua.artist_id = r.artist_id AND ua.user_id = ?';
+    : `JOIN user_artists ua ON ua.artist_id = r.artist_id AND ua.user_id = ?${
+        excludePlaylists ? " WHERE r.release_type != 'playlist' AND r.category != 'Playlists'" : ''
+      }`;
   const scopeParams = artistId ? [userId, artistId] : [userId];
 
   const songStats = (await db.get<{
@@ -1078,7 +1099,7 @@ app.get('/api/stats', requireAuth, async (req, res) => {
     FROM releases r
     LEFT JOIN release_ratings rr ON rr.release_id = r.id AND rr.user_id = ? AND rr.rating IS NOT NULL
     ${scopeRel}
-    ${artistId ? 'AND' : 'WHERE'} NOT EXISTS (
+    ${artistId || excludePlaylists ? 'AND' : 'WHERE'} NOT EXISTS (
       SELECT 1 FROM user_hidden_releases uhr WHERE uhr.user_id = ? AND uhr.release_id = r.id
     )`,
     artistId ? [userId, ...scopeParams, userId] : [userId, ...scopeParams, userId]
@@ -2976,9 +2997,28 @@ app.get('/api/settings', requireAuth, async (req, res) => {
   const db = await getDb();
   const userId = req.user!.id;
   const cid = await getUserSetting(db, userId, 'spotify_client_id');
+  const excludePlaylistsFromStats = await shouldExcludePlaylistsFromStats(db, userId);
   res.json({
     hasSpotifyApi: await hasSpotifyCredentials(db, userId),
     spotifyClientIdMasked: cid ? `${cid.slice(0, 6)}••••••${cid.slice(-4)}` : null,
+    excludePlaylistsFromStats,
+  });
+});
+
+app.put('/api/settings/preferences', requireAuth, async (req, res) => {
+  const db = await getDb();
+  const userId = req.user!.id;
+  if (typeof req.body?.excludePlaylistsFromStats === 'boolean') {
+    await setUserSetting(
+      db,
+      userId,
+      'exclude_playlists_from_stats',
+      req.body.excludePlaylistsFromStats ? '1' : '0'
+    );
+  }
+  res.json({
+    ok: true,
+    excludePlaylistsFromStats: await shouldExcludePlaylistsFromStats(db, userId),
   });
 });
 

@@ -339,7 +339,16 @@ export const api = {
     }),
 
   getSettings: () =>
-    request<{ hasSpotifyApi: boolean; spotifyClientIdMasked: string | null }>('/api/settings'),
+    request<{
+      hasSpotifyApi: boolean;
+      spotifyClientIdMasked: string | null;
+      excludePlaylistsFromStats?: boolean;
+    }>('/api/settings'),
+  updatePreferencesSettings: (payload: { excludePlaylistsFromStats: boolean }) =>
+    request<{ ok: boolean; excludePlaylistsFromStats: boolean }>('/api/settings/preferences', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
   saveSpotifySettings: (clientId: string, clientSecret: string) =>
     request<{ ok: boolean; hasSpotifyApi: boolean; spotifyClientIdMasked?: string | null }>(
       '/api/settings/spotify',
