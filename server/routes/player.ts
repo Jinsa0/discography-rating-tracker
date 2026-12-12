@@ -306,7 +306,7 @@ export function createPlayerRouter(getDbFn: () => Promise<Db>): Router {
       }
       const db = await getDbFn();
       const row = (await db.get(
-        `SELECT s.id, s.title, s.youtube_id, a.name AS artist_name
+        `SELECT s.id, s.title, s.youtube_id, COALESCE(s.original_artist_name, a.name) AS artist_name
          FROM songs s
          JOIN artists a ON a.id = s.artist_id
          WHERE s.id = ?`,

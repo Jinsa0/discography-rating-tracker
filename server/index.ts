@@ -55,6 +55,7 @@ app.set('trust proxy', 1);
 app.use(
   helmet({
     crossOriginEmbedderPolicy: false,
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
