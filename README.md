@@ -57,3 +57,7 @@ npm run build
 npm start
 ```
 The application will be available at [http://localhost:3001](http://localhost:3001).
+
+---
+
+> **Note:** Built using AI-assisted coding; product concept, feature specification, testing, and deployment by me.
