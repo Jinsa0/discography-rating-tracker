@@ -545,7 +545,7 @@ export function createFoldersRouter(getDbFn: () => Promise<Db>) {
     const userId = req.user!.id;
     const scopeParam = String(req.query.scope || 'song');
     const scope: FolderScope = scopeParam === 'release' ? 'release' : 'song';
-    const q = String(req.query.q || '').trim().toLowerCase();
+    const q = String(req.query.q || '').trim().slice(0, 200).toLowerCase();
     const likeQ = `%${q}%`;
 
     if (scope === 'song') {

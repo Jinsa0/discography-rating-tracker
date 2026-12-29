@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
 import { getUserSetting, setUserSetting, type Db } from '../db.ts';
 import { getSpotifyCredentials } from '../services/spotifyApi.ts';
+import { createRateLimiter, getPublicOrigin, timingSafeStringEqual } from '../services/security.ts';
 import { attachUserMiddleware, requireAuth } from './auth.ts';
 
 const YT_ID_RE = /^[a-zA-Z0-9_-]{11}$/;
@@ -70,11 +71,7 @@ function parseCookies(cookieHeader: string | undefined): Record<string, string> 
 }
 
 function getRequestOrigin(req: Request): string {
-  const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
-  const proto = forwardedProto || req.protocol || 'http';
-  const forwardedHost = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim();
-  const host = forwardedHost || req.get('host') || 'localhost:3001';
-  return `${proto}://${host}`;
+  return getPublicOrigin(req);
 }
 
 async function resolveYoutubeVideoIdOnline(artistName: string, songTitle: string): Promise<string | null> {
@@ -296,9 +293,14 @@ export async function getValidYouTubeUserToken(
 
 export function createPlayerRouter(getDbFn: () => Promise<Db>): Router {
   const router = Router();
+  const youtubeResolveRateLimit = createRateLimiter({
+    windowMs: 60 * 1000,
+    max: 30,
+    message: 'Забагато запитів на пошук YouTube-відео. Зачекайте хвилину.',
+  });
 
   // Resolve (or return cached) YouTube video ID for a song
-  router.post('/youtube/resolve/:songId', attachUserMiddleware(getDbFn), requireAuth, async (req: Request, res: Response) => {
+  router.post('/youtube/resolve/:songId', attachUserMiddleware(getDbFn), requireAuth, youtubeResolveRateLimit, async (req: Request, res: Response) => {
     try {
       const songId = Number(req.params.songId);
       if (!Number.isInteger(songId) || songId <= 0) {
@@ -342,9 +344,37 @@ export function createPlayerRouter(getDbFn: () => Promise<Db>): Router {
         return res.status(400).json({ error: 'Invalid songId' });
       }
       const db = await getDbFn();
-      const exists = await db.get('SELECT id FROM songs WHERE id = ?', [songId]);
-      if (!exists) {
+      const userId = req.user!.id;
+      const songRow = await db.get<{
+        id: number;
+        youtube_id: string | null;
+        owner_user_id: number | null;
+        in_library: number;
+      }>(
+        `SELECT
+          s.id,
+          s.youtube_id,
+          a.owner_user_id,
+          (
+            EXISTS (SELECT 1 FROM user_artists ua WHERE ua.artist_id = s.artist_id AND ua.user_id = ?)
+            OR EXISTS (SELECT 1 FROM song_ratings sr WHERE sr.song_id = s.id AND sr.user_id = ?)
+          ) AS in_library
+         FROM songs s
+         JOIN artists a ON a.id = s.artist_id
+         WHERE s.id = ?`,
+        [userId, userId, songId]
+      );
+      if (!songRow) {
         return res.status(404).json({ error: 'Song not found' });
+      }
+      if (!songRow.in_library && !req.user!.isAdmin) {
+        return res.status(403).json({ error: 'Цей трек відсутній у вашій бібліотеці.' });
+      }
+      const isPersonalOwner = songRow.owner_user_id !== null && Number(songRow.owner_user_id) === userId;
+      if (songRow.youtube_id && !req.user!.isAdmin && !isPersonalOwner) {
+        return res.status(403).json({
+          error: 'Перезаписувати вже задане YouTube-відео для спільного треку може лише адміністратор.',
+        });
       }
 
       const raw = String(req.body?.urlOrId ?? '').trim();
@@ -458,11 +488,18 @@ export function createPlayerRouter(getDbFn: () => Promise<Db>): Router {
       const cookies = parseCookies(req.headers.cookie);
       const cookieVal = cookies[SPOTIFY_OAUTH_STATE_COOKIE] || '';
       const [cookieUidStr, cookieState] = cookieVal.split(':');
-      const userId = req.user?.id || Number(cookieUidStr || 0);
+      const userId = req.user?.id || 0;
 
       res.clearCookie(SPOTIFY_OAUTH_STATE_COOKIE, { path: '/api/player/spotify' });
 
-      if (!code || !state || !cookieState || state !== cookieState || !userId) {
+      if (
+        !code ||
+        !state ||
+        !cookieState ||
+        !userId ||
+        Number(cookieUidStr) !== userId ||
+        !timingSafeStringEqual(state, cookieState)
+      ) {
         return res.redirect('/settings?spotify_oauth=invalid_state');
       }
 
@@ -721,11 +758,18 @@ export function createPlayerRouter(getDbFn: () => Promise<Db>): Router {
       const cookies = parseCookies(req.headers.cookie);
       const cookieVal = cookies[YOUTUBE_OAUTH_STATE_COOKIE] || '';
       const [cookieUidStr, cookieState] = cookieVal.split(':');
-      const userId = req.user?.id || Number(cookieUidStr || 0);
+      const userId = req.user?.id || 0;
 
       res.clearCookie(YOUTUBE_OAUTH_STATE_COOKIE, { path: '/api/player/youtube' });
 
-      if (!code || !state || !cookieState || state !== cookieState || !userId) {
+      if (
+        !code ||
+        !state ||
+        !cookieState ||
+        !userId ||
+        Number(cookieUidStr) !== userId ||
+        !timingSafeStringEqual(state, cookieState)
+      ) {
         return res.redirect('/settings?tab=integrations&youtube_oauth=invalid_state');
       }
 

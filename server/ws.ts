@@ -84,10 +84,34 @@ async function broadcastPresenceToFriends(
   }
 }
 
-export function createWsServer(server: http.Server, getDbFn: () => Promise<Db>): WebSocketServer {
+export function createWsServer(
+  server: http.Server,
+  getDbFn: () => Promise<Db>,
+  allowedOrigins?: Set<string>
+): WebSocketServer {
   const wss = new WebSocketServer({ server, path: '/ws' });
 
   wss.on('connection', async (ws, req) => {
+    const rawOrigin = typeof req.headers.origin === 'string' ? req.headers.origin.trim().replace(/\/+$/, '') : '';
+    if (rawOrigin) {
+      const host = String(req.headers.host || '').trim().toLowerCase();
+      let sameHost = false;
+      try {
+        const parsed = new URL(rawOrigin);
+        sameHost = Boolean(host && parsed.host.toLowerCase() === host);
+      } catch {
+        sameHost = false;
+      }
+      const inAllowed = Boolean(allowedOrigins && allowedOrigins.has(rawOrigin));
+      if (!inAllowed && !sameHost) {
+        ws.close(4003, 'Forbidden origin');
+        return;
+      }
+    } else if (process.env.NODE_ENV === 'production') {
+      ws.close(4003, 'Origin required');
+      return;
+    }
+
     const cookies = parseCookieHeader(req.headers.cookie);
     const rawToken = cookies[SESSION_COOKIE_NAME];
     if (!rawToken) {

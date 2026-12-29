@@ -1,6 +1,12 @@
 import { Router, type Request, type Response } from 'express';
 import type { Db } from '../db.ts';
-import { encryptText, slugifyNickname } from '../services/security.ts';
+import {
+  createRateLimiter,
+  encryptText,
+  sanitizeHttpUrl,
+  sanitizeSpotifyUrl,
+  slugifyNickname,
+} from '../services/security.ts';
 import { getSpotifyCredentials } from '../services/spotifyApi.ts';
 import { attachUserMiddleware, requireAuth } from './auth.ts';
 
@@ -250,9 +256,9 @@ export async function quickRateTrackRecord(
       [
         slug,
         artistName.slice(0, 120),
-        payload.artistImageUrl || null,
+        sanitizeHttpUrl(payload.artistImageUrl),
         payload.artistSpotifyId || null,
-        payload.artistSpotifyUrl || null,
+        sanitizeSpotifyUrl(payload.artistSpotifyUrl),
       ]
     );
     artistId = Number(insArtist.lastInsertRowid);
@@ -286,9 +292,9 @@ export async function quickRateTrackRecord(
         canonicalKey,
         title.slice(0, 200),
         payload.durationMs ?? null,
-        payload.coverUrl ?? null,
+        sanitizeHttpUrl(payload.coverUrl),
         payload.spotifyId ?? null,
-        payload.spotifyUrl ?? null,
+        sanitizeSpotifyUrl(payload.spotifyUrl),
         payload.isExplicit ? 1 : 0,
         payload.albumTitle ? `Quick-rated (${payload.albumTitle})` : 'Quick-rated standalone track',
       ]
@@ -326,14 +332,20 @@ export async function quickRateTrackRecord(
 
 export function createTracksRouter(getDbFn: () => Promise<Db>): Router {
   const router = Router();
+  const trackSearchRateLimit = createRateLimiter({
+    windowMs: 60 * 1000,
+    max: 30,
+    message: 'Забагато запитів на пошук треків. Зачекайте хвилину.',
+  });
 
   router.get(
     '/search',
     attachUserMiddleware(getDbFn),
     requireAuth,
+    trackSearchRateLimit,
     async (req: Request, res: Response) => {
       try {
-        const q = String(req.query.q || '').trim();
+        const q = String(req.query.q || '').trim().slice(0, 200);
         if (!q || q.length < 2) {
           return res.json({ tracks: [] });
         }

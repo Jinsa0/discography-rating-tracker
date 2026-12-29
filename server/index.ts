@@ -134,6 +134,27 @@ function parseRatingInput(value: unknown): number | null | 'invalid' {
   return num;
 }
 
+const VALID_CATEGORIES_SET = new Set<string>(CATEGORIES);
+const VALID_RELEASE_TYPES_SET = new Set<string>([
+  'album',
+  'deluxe_album',
+  'mixtape',
+  'ep',
+  'single',
+  'soundtrack',
+  'compilation',
+  'playlist',
+  'feature',
+  'live',
+  'acoustic',
+  'remix',
+  'instrumental',
+  'sped_up',
+  'demo',
+  'other',
+]);
+const MAX_IMPORT_ITEMS = 10_000;
+
 function parseArtistIdParam(raw: unknown): number | null {
   if (raw === undefined || raw === null || raw === '' || raw === 'all') return null;
   const n = Number(raw);
@@ -1735,15 +1756,23 @@ app.get('/api/songs', requireAuth, async (req, res) => {
   const userId = req.user!.id;
   const artistId = parseArtistIdParam(req.query.artistId);
   const hideSecondary = req.query.hideSecondary === '1';
-  const q = String(req.query.q || '').trim();
-  const categories = String(req.query.categories || '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-  const releaseTypes = String(req.query.releaseTypes || '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const q = String(req.query.q || '').trim().slice(0, 200);
+  const categories = Array.from(
+    new Set(
+      String(req.query.categories || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter((c) => VALID_CATEGORIES_SET.has(c))
+    )
+  );
+  const releaseTypes = Array.from(
+    new Set(
+      String(req.query.releaseTypes || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter((rt) => VALID_RELEASE_TYPES_SET.has(rt))
+    )
+  );
   const ratedStatus = String(req.query.ratedStatus || 'all');
   const minRating =
     req.query.minRating !== undefined && req.query.minRating !== '' ? Number(req.query.minRating) : null;
@@ -2194,15 +2223,23 @@ app.get('/api/releases', requireAuth, async (req, res) => {
   const userId = req.user!.id;
   const artistId = parseArtistIdParam(req.query.artistId);
   const hideSecondary = req.query.hideSecondary === '1';
-  const q = String(req.query.q || '').trim();
-  const categories = String(req.query.categories || '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-  const releaseTypes = String(req.query.releaseTypes || '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const q = String(req.query.q || '').trim().slice(0, 200);
+  const categories = Array.from(
+    new Set(
+      String(req.query.categories || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter((c) => VALID_CATEGORIES_SET.has(c))
+    )
+  );
+  const releaseTypes = Array.from(
+    new Set(
+      String(req.query.releaseTypes || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter((rt) => VALID_RELEASE_TYPES_SET.has(rt))
+    )
+  );
   const ratedStatus = String(req.query.ratedStatus || 'all');
   const minRating =
     req.query.minRating !== undefined && req.query.minRating !== '' ? Number(req.query.minRating) : null;
@@ -3220,6 +3257,9 @@ app.post('/api/import/userdata', requireAuth, async (req, res) => {
   let restoredRatings = 0;
   let restoredNotes = 0;
 
+  const sliceArr = <T,>(arr: unknown): T[] =>
+    Array.isArray(arr) ? (arr.slice(0, MAX_IMPORT_ITEMS) as T[]) : [];
+
   try {
     const resolveSong = async (artistSlug: string | undefined, canonicalKey: string) => {
       const bareKey = canonicalKey.replace(/^\d+::/, '');
@@ -3230,9 +3270,15 @@ app.post('/api/import/userdata', requireAuth, async (req, res) => {
       );
     };
 
-    for (const item of payload.songRatings || []) {
-      const s = await resolveSong(item.artist_slug, item.canonical_key);
-      if (s && typeof item.rating === 'number') {
+    for (const item of sliceArr<Record<string, unknown>>(payload.songRatings)) {
+      if (typeof item?.canonical_key !== 'string') continue;
+      const parsedRating = parseRatingInput(item.rating);
+      if (parsedRating === null || parsedRating === 'invalid') continue;
+      const s = await resolveSong(
+        typeof item.artist_slug === 'string' ? item.artist_slug : undefined,
+        item.canonical_key
+      );
+      if (s) {
         const rankOrder =
           typeof item.rank_order === 'number' && Number.isInteger(item.rank_order)
             ? item.rank_order
@@ -3243,42 +3289,69 @@ app.post('/api/import/userdata', requireAuth, async (req, res) => {
              rating = excluded.rating,
              rank_order = excluded.rank_order,
              updated_at = excluded.updated_at`,
-          [userId, s.id, item.rating, rankOrder, item.updated_at || new Date().toISOString()]
+          [
+            userId,
+            s.id,
+            parsedRating,
+            rankOrder,
+            typeof item.updated_at === 'string' ? item.updated_at : new Date().toISOString(),
+          ]
         );
         restoredRatings++;
       }
     }
-    for (const item of payload.releaseRatings || []) {
+    for (const item of sliceArr<Record<string, unknown>>(payload.releaseRatings)) {
+      if (typeof item?.slug !== 'string') continue;
+      const parsedRating = parseRatingInput(item.rating);
+      if (parsedRating === null || parsedRating === 'invalid') continue;
       const r =
         (await db.get<{ id: number }>('SELECT id FROM releases WHERE slug = ?', [item.slug])) ||
         (await db.get<{ id: number }>('SELECT id FROM releases WHERE slug = ?', [
           `mother-mother--${item.slug}`,
         ]));
-      if (r && typeof item.rating === 'number') {
+      if (r) {
         await db.run(
           `INSERT INTO release_ratings (user_id, release_id, rating, updated_at) VALUES (?, ?, ?, ?)
            ON CONFLICT(user_id, release_id) DO UPDATE SET rating = excluded.rating, updated_at = excluded.updated_at`,
-          [userId, r.id, item.rating, item.updated_at || new Date().toISOString()]
+          [
+            userId,
+            r.id,
+            parsedRating,
+            typeof item.updated_at === 'string' ? item.updated_at : new Date().toISOString(),
+          ]
         );
         restoredRatings++;
       }
     }
-    for (const item of payload.releaseBestTracks || []) {
+    for (const item of sliceArr<Record<string, unknown>>(payload.releaseBestTracks)) {
+      if (typeof item?.release_slug !== 'string') continue;
       const r =
         (await db.get<{ id: number }>('SELECT id FROM releases WHERE slug = ?', [item.release_slug])) ||
         (await db.get<{ id: number }>('SELECT id FROM releases WHERE slug = ?', [
           `mother-mother--${item.release_slug}`,
         ]));
-      const s = item.canonical_key ? await resolveSong(item.artist_slug, item.canonical_key) : null;
+      const s =
+        typeof item.canonical_key === 'string'
+          ? await resolveSong(
+              typeof item.artist_slug === 'string' ? item.artist_slug : undefined,
+              item.canonical_key
+            )
+          : null;
       if (r && s) {
         await db.run(
           `INSERT INTO release_best_tracks (user_id, release_id, song_id, updated_at) VALUES (?, ?, ?, ?)
            ON CONFLICT(user_id, release_id) DO UPDATE SET song_id = excluded.song_id, updated_at = excluded.updated_at`,
-          [userId, r.id, s.id, item.updated_at || new Date().toISOString()]
+          [
+            userId,
+            r.id,
+            s.id,
+            typeof item.updated_at === 'string' ? item.updated_at : new Date().toISOString(),
+          ]
         );
       }
     }
-    for (const item of payload.hiddenReleases || []) {
+    for (const item of sliceArr<Record<string, unknown>>(payload.hiddenReleases)) {
+      if (typeof item?.release_slug !== 'string') continue;
       const r =
         (await db.get<{ id: number }>('SELECT id FROM releases WHERE slug = ?', [item.release_slug])) ||
         (await db.get<{ id: number }>('SELECT id FROM releases WHERE slug = ?', [
@@ -3287,38 +3360,57 @@ app.post('/api/import/userdata', requireAuth, async (req, res) => {
       if (r) {
         await db.run(
           `INSERT OR IGNORE INTO user_hidden_releases (user_id, release_id, created_at) VALUES (?, ?, ?)`,
-          [userId, r.id, item.created_at || new Date().toISOString()]
+          [
+            userId,
+            r.id,
+            typeof item.created_at === 'string' ? item.created_at : new Date().toISOString(),
+          ]
         );
       }
     }
-    for (const item of payload.songNotes || []) {
-      const s = await resolveSong(item.artist_slug, item.canonical_key);
-      if (s && typeof item.content === 'string') {
+    for (const item of sliceArr<Record<string, unknown>>(payload.songNotes)) {
+      if (typeof item?.canonical_key !== 'string' || typeof item.content !== 'string') continue;
+      const s = await resolveSong(
+        typeof item.artist_slug === 'string' ? item.artist_slug : undefined,
+        item.canonical_key
+      );
+      if (s) {
         await db.run(
           `INSERT INTO notes (user_id, target_type, target_id, content_enc, updated_at) VALUES (?, 'song', ?, ?, ?)
            ON CONFLICT(user_id, target_type, target_id) DO UPDATE SET content_enc = excluded.content_enc, updated_at = excluded.updated_at`,
-          [userId, s.id, encryptText(item.content), item.updated_at || new Date().toISOString()]
+          [
+            userId,
+            s.id,
+            encryptText(item.content.slice(0, 10_000)),
+            typeof item.updated_at === 'string' ? item.updated_at : new Date().toISOString(),
+          ]
         );
         restoredNotes++;
       }
     }
-    for (const item of payload.releaseNotes || []) {
+    for (const item of sliceArr<Record<string, unknown>>(payload.releaseNotes)) {
+      if (typeof item?.slug !== 'string' || typeof item.content !== 'string') continue;
       const r =
         (await db.get<{ id: number }>('SELECT id FROM releases WHERE slug = ?', [item.slug])) ||
         (await db.get<{ id: number }>('SELECT id FROM releases WHERE slug = ?', [
           `mother-mother--${item.slug}`,
         ]));
-      if (r && typeof item.content === 'string') {
+      if (r) {
         await db.run(
           `INSERT INTO notes (user_id, target_type, target_id, content_enc, updated_at) VALUES (?, 'release', ?, ?, ?)
            ON CONFLICT(user_id, target_type, target_id) DO UPDATE SET content_enc = excluded.content_enc, updated_at = excluded.updated_at`,
-          [userId, r.id, encryptText(item.content), item.updated_at || new Date().toISOString()]
+          [
+            userId,
+            r.id,
+            encryptText(item.content.slice(0, 10_000)),
+            typeof item.updated_at === 'string' ? item.updated_at : new Date().toISOString(),
+          ]
         );
         restoredNotes++;
       }
     }
-    for (const item of payload.artistNotes || []) {
-      if (!item?.artist_slug || typeof item.content !== 'string' || !item.content.trim()) continue;
+    for (const item of sliceArr<Record<string, unknown>>(payload.artistNotes)) {
+      if (typeof item?.artist_slug !== 'string' || typeof item.content !== 'string' || !item.content.trim()) continue;
       const a = await db.get<{ id: number }>('SELECT id FROM artists WHERE slug = ?', [
         item.artist_slug,
       ]);
@@ -3326,7 +3418,12 @@ app.post('/api/import/userdata', requireAuth, async (req, res) => {
         await db.run(
           `INSERT INTO artist_notes (user_id, artist_id, note_enc, updated_at) VALUES (?, ?, ?, ?)
            ON CONFLICT(user_id, artist_id) DO UPDATE SET note_enc = excluded.note_enc, updated_at = excluded.updated_at`,
-          [userId, a.id, encryptText(item.content), item.updated_at || new Date().toISOString()]
+          [
+            userId,
+            a.id,
+            encryptText(item.content.slice(0, 10_000)),
+            typeof item.updated_at === 'string' ? item.updated_at : new Date().toISOString(),
+          ]
         );
         restoredNotes++;
       }
@@ -3342,7 +3439,7 @@ app.post('/api/import/userdata', requireAuth, async (req, res) => {
 app.get('/api/search', requireAuth, async (req, res) => {
   const db = await getDb();
   const userId = req.user!.id;
-  const rawQ = String(req.query.q || '').trim();
+  const rawQ = String(req.query.q || '').trim().slice(0, 200);
   const rawType = String(req.query.type || 'all').trim();
   const type =
     rawType === 'users' || rawType === 'songs' || rawType === 'releases' || rawType === 'artists'
@@ -3582,11 +3679,40 @@ if (fs.existsSync(path.join(distDir, 'index.html'))) {
   });
 }
 
+// Global error handler — always return safe JSON for /api/* routes
+app.use(
+  (
+    err: unknown,
+    req: express.Request,
+    res: express.Response,
+    next: express.NextFunction
+  ) => {
+    if (res.headersSent) {
+      next(err);
+      return;
+    }
+    const isSyntaxErr =
+      err instanceof SyntaxError &&
+      'status' in err &&
+      (err as { status?: number }).status === 400;
+    if (isSyntaxErr) {
+      res.status(400).json({ error: 'Некоректний JSON у тілі запиту.' });
+      return;
+    }
+    console.error('[Server Error]', err);
+    if (req.path.startsWith('/api')) {
+      res.status(500).json({ error: 'Внутрішня помилка сервера.' });
+      return;
+    }
+    res.status(500).send('Internal Server Error');
+  }
+);
+
 await getDb();
 void initTelegramBot(getDb);
 
 const server = http.createServer(app);
-createWsServer(server, getDb);
+createWsServer(server, getDb, allowedOrigins);
 
 server.listen(PORT, () => {
   console.log(`[Server] Discography & Rating Tracker API + WS running at http://localhost:${PORT}`);

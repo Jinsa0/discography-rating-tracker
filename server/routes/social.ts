@@ -120,6 +120,11 @@ async function loadUserNotifications(db: Db, userId: number) {
 
 export function createSocialRouter(getDbFn: () => Promise<Db>) {
   const router = express.Router();
+  const commentRateLimit = createRateLimiter({
+    windowMs: 60 * 1000,
+    max: 40,
+    message: 'Забагато коментарів за хвилину. Зачекайте трохи.',
+  });
 
   router.get('/notifications', requireAuth, async (req, res) => {
     const db = await getDbFn();
@@ -1254,7 +1259,7 @@ export function createSocialRouter(getDbFn: () => Promise<Db>) {
     res.json({ ok: true, reactions: buildReactionSummaries(rows, viewerId) });
   });
 
-  router.post('/ratings/:ownerId/:targetType/:targetId/comments', requireAuth, async (req, res) => {
+  router.post('/ratings/:ownerId/:targetType/:targetId/comments', requireAuth, commentRateLimit, async (req, res) => {
     const db = await getDbFn();
     const viewerId = req.user!.id;
     const ownerId = Number(req.params.ownerId);
