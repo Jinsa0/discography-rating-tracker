@@ -7,6 +7,7 @@ import {
   generateSecureToken,
   getAdminEmail,
   getAdminUsername,
+  getPublicOrigin,
   hashPassword,
   isAdminConfigured,
   isStrictAdminRow,
@@ -38,11 +39,9 @@ function getGoogleOAuthConfig(req?: Request) {
   const clientSecret = (process.env.GOOGLE_CLIENT_SECRET || '').trim();
   let redirectUri = '';
   if (req) {
-    const protoHeader = String(req.get('x-forwarded-proto') || '').split(',')[0].trim();
-    const proto = protoHeader || req.protocol || 'http';
-    const host = String(req.get('x-forwarded-host') || req.get('host') || '').trim();
-    if (host) {
-      redirectUri = `${proto}://${host}/api/auth/google/callback`;
+    const origin = getPublicOrigin(req);
+    if (origin) {
+      redirectUri = `${origin}/api/auth/google/callback`;
     }
   }
   return {
@@ -344,6 +343,10 @@ export function createAuthRouter(getDbFn: () => Promise<Db>) {
         [googleSub]
       );
       if (!userRow) {
+        if (info.email_verified !== true) {
+          res.redirect('/login?oauthError=email_unverified');
+          return;
+        }
         userRow = await db.get<Record<string, unknown>>(
           'SELECT * FROM users WHERE lower(email) = ? LIMIT 1',
           [email]
@@ -718,7 +721,7 @@ export function createAuthRouter(getDbFn: () => Promise<Db>) {
     res.json({ ok: true });
   });
 
-  router.put('/profile', requireAuth, async (req, res) => {
+  router.put('/profile', requireAuth, authRateLimit, async (req, res) => {
     const db = await getDbFn();
     const userId = req.user!.id;
     const displayName =
@@ -839,7 +842,7 @@ export function createAuthRouter(getDbFn: () => Promise<Db>) {
     res.json({ user: mapUserRow(updated!) });
   });
 
-  router.post('/recovery-codes/regenerate', requireAuth, async (req, res) => {
+  router.post('/recovery-codes/regenerate', requireAuth, authRateLimit, async (req, res) => {
     const db = await getDbFn();
     const userId = req.user!.id;
     const currentPassword = String(req.body?.currentPassword || '');
@@ -907,7 +910,7 @@ export function createAuthRouter(getDbFn: () => Promise<Db>) {
     res.json({ ok: true });
   });
 
-  router.put('/password', requireAuth, async (req, res) => {
+  router.put('/password', requireAuth, authRateLimit, async (req, res) => {
     const db = await getDbFn();
     const userId = req.user!.id;
     const currentPassword = String(req.body?.currentPassword || '');
@@ -942,7 +945,7 @@ export function createAuthRouter(getDbFn: () => Promise<Db>) {
     res.json({ ok: true });
   });
 
-  router.delete('/account', requireAuth, async (req, res) => {
+  router.delete('/account', requireAuth, authRateLimit, async (req, res) => {
     const db = await getDbFn();
     const userId = req.user!.id;
     const password = String(req.body?.password || '');

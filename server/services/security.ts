@@ -105,6 +105,48 @@ export function sanitizeHttpUrl(raw: string | null | undefined): string | null {
   }
 }
 
+export function sanitizeSpotifyUrl(raw: string | null | undefined): string | null {
+  const safe = sanitizeHttpUrl(raw);
+  if (!safe) return null;
+  try {
+    const parsed = new URL(safe);
+    if (parsed.protocol === 'https:' && parsed.hostname.toLowerCase() === 'open.spotify.com') {
+      return safe;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function getPublicOrigin(req: Request): string {
+  const configured = process.env.APP_URL?.trim().replace(/\/+$/, '');
+  if (configured) {
+    try {
+      const parsed = new URL(configured);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        return parsed.origin;
+      }
+    } catch {
+      // ignore invalid APP_URL
+    }
+  }
+  if (process.env.NODE_ENV === 'production') {
+    return '';
+  }
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+  const proto = forwardedProto || req.protocol || 'http';
+  const host = String(req.get('host') || 'localhost:3001').trim();
+  return `${proto}://${host}`;
+}
+
+export function timingSafeStringEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length || bufA.length === 0) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
 export function sanitizeAvatarInput(raw: unknown): string | null | 'invalid' {
   if (raw === null || raw === undefined) return null;
   const trimmed = String(raw).trim();

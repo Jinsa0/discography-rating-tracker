@@ -1,7 +1,7 @@
 import express from 'express';
 import type { Db } from '../db.ts';
 import { requireAuth } from './auth.ts';
-import { decryptText, slugifyNickname } from '../services/security.ts';
+import { createRateLimiter, decryptText, slugifyNickname } from '../services/security.ts';
 import { resolveUserFlairMap } from '../services/badges.ts';
 import {
   buildReactionSummaries,
@@ -107,6 +107,11 @@ async function loadSingleMessage(db: Db, messageId: number, viewerId: number) {
 
 export function createMessagesRouter(getDbFn: () => Promise<Db>) {
   const router = express.Router();
+  const messageRateLimit = createRateLimiter({
+    windowMs: 60 * 1000,
+    max: 40,
+    message: 'Забагато повідомлень за хвилину. Зачекайте трохи.',
+  });
 
   router.get('/unread-count', requireAuth, async (req, res) => {
     const db = await getDbFn();
@@ -256,7 +261,7 @@ export function createMessagesRouter(getDbFn: () => Promise<Db>) {
     res.json({ messages });
   });
 
-  router.post('/conversations/:peerId/messages', requireAuth, async (req, res) => {
+  router.post('/conversations/:peerId/messages', requireAuth, messageRateLimit, async (req, res) => {
     const db = await getDbFn();
     const userId = req.user!.id;
     const peerId = Number(req.params.peerId);

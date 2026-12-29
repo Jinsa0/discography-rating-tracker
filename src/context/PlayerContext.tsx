@@ -387,6 +387,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             playsinline: 1,
             rel: 0,
             modestbranding: 1,
+            origin: window.location.origin,
           },
           events: {
             onReady: (ev) => {
