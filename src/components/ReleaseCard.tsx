@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Calendar,
@@ -8,13 +9,12 @@ import {
   EyeOff,
   ListMusic,
   Loader2,
+  MoreHorizontal,
   Trophy,
 } from 'lucide-react';
 import { usePreferences } from '../context/PreferencesContext';
 import { CATEGORY_LABELS } from '../i18n/translations';
 import { CATEGORY_META, type Release } from '../types';
-import { Tooltip } from './Tooltip';
-import { btnGhost } from './ui/buttonStyles';
 
 interface ReleaseCardProps {
   release: Release;
@@ -40,6 +40,28 @@ export function ReleaseCard({
   const { lang, t } = usePreferences();
   const catMeta = CATEGORY_META[release.category] || CATEGORY_META.Other;
   const hasRating = release.rating !== null;
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onDocClick);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [menuOpen]);
+
+  const hasCardActions = Boolean(onToggleHidden || release.spotify_url);
 
   if (bulkMode) {
     const willBeHidden = bulkScenario === 'keep_selected' ? !selected : selected;
@@ -176,19 +198,86 @@ export function ReleaseCard({
         </div>
       </Link>
 
-      <div className="p-3.5 sm:p-4 flex-1 flex flex-col justify-between gap-3">
+      <div className="p-3.5 sm:p-4 flex-1 flex flex-col justify-between gap-2 relative">
         <div>
           {showArtist && release.artist_name && (
             <div className="text-[11px] font-semibold text-[#e09f5a] mb-0.5 truncate">
               {release.artist_name}
             </div>
           )}
-          <Link
-            to={`/releases/${release.slug}`}
-            className="font-semibold text-[#f3efe6] hover:text-[#e09f5a] transition-colors line-clamp-2 text-base leading-snug"
-          >
-            {release.title}
-          </Link>
+          <div className="flex items-start justify-between gap-2">
+            <Link
+              to={`/releases/${release.slug}`}
+              className="font-semibold text-[#f3efe6] hover:text-[#e09f5a] transition-colors line-clamp-2 text-base leading-snug flex-1 min-w-0"
+            >
+              {release.title}
+            </Link>
+
+            {hasCardActions && (
+              <div ref={menuRef} className="relative shrink-0">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setMenuOpen((v) => !v);
+                  }}
+                  aria-expanded={menuOpen}
+                  aria-label={lang === 'uk' ? 'Дії з релізом' : 'Release actions'}
+                  className={`w-7 h-7 rounded-lg flex items-center justify-center text-[#9ca3af] hover:text-[#f3efe6] hover:bg-white/10 transition-all cursor-pointer ${
+                    menuOpen ? 'opacity-100 bg-white/10 text-[#f3efe6]' : 'sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100'
+                  }`}
+                >
+                  {hideBusy ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <MoreHorizontal className="w-4 h-4" />
+                  )}
+                </button>
+
+                {menuOpen && (
+                  <div className="absolute right-0 bottom-full mb-1 w-48 rounded-xl bg-[#13151c] border border-white/15 shadow-2xl shadow-black/50 p-1 space-y-0.5 z-30">
+                    {onToggleHidden && (
+                      <button
+                        type="button"
+                        disabled={hideBusy}
+                        onClick={() => {
+                          setMenuOpen(false);
+                          onToggleHidden(release);
+                        }}
+                        className={`w-full px-2.5 py-1.5 rounded-lg text-left text-xs font-medium flex items-center gap-2 cursor-pointer ${
+                          release.is_hidden
+                            ? 'text-[#5fb38e] hover:bg-[#5fb38e]/10'
+                            : 'text-[#d1d5db] hover:text-[#f3efe6] hover:bg-white/[0.07]'
+                        }`}
+                      >
+                        {release.is_hidden ? (
+                          <Eye className="w-3.5 h-3.5 shrink-0" />
+                        ) : (
+                          <EyeOff className="w-3.5 h-3.5 shrink-0" />
+                        )}
+                        <span>{release.is_hidden ? t.restoreReleaseBtn : t.hideReleaseBtn}</span>
+                      </button>
+                    )}
+
+                    {release.spotify_url && (
+                      <a
+                        href={release.spotify_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => setMenuOpen(false)}
+                        className="w-full px-2.5 py-1.5 rounded-lg text-left text-xs font-medium text-[#1DB954] hover:bg-[#1DB954]/10 flex items-center gap-2"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                        <span>{t.openInSpotify}</span>
+                      </a>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
           <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#9ca3af]">
             <span className="inline-flex items-center gap-1 font-mono-num">
               <Calendar className="w-3.5 h-3.5 text-[#6b7280]" />
@@ -205,64 +294,6 @@ export function ReleaseCard({
               <span className="truncate">{release.best_song_title}</span>
             </div>
           )}
-        </div>
-
-        <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/[0.06]">
-          <Link
-            to={`/releases/${release.slug}`}
-            className="text-xs font-medium text-[#e09f5a] hover:underline truncate"
-          >
-            {t.openRelease}
-          </Link>
-
-          <div className="flex items-center gap-1.5 shrink-0">
-            {onToggleHidden && (
-              <Tooltip
-                content={release.is_hidden ? t.restoreReleaseTooltip : t.hideReleaseTooltip}
-                align="end"
-              >
-                <button
-                  type="button"
-                  disabled={hideBusy}
-                  onClick={() => onToggleHidden(release)}
-                  aria-label={release.is_hidden ? t.restoreReleaseBtn : t.hideReleaseBtn}
-                  className={
-                    release.is_hidden
-                      ? 'inline-flex items-center gap-1 h-7 px-2 rounded-lg text-[11px] font-semibold bg-[#5fb38e]/15 hover:bg-[#5fb38e]/25 text-[#5fb38e] border border-[#5fb38e]/35 transition-colors cursor-pointer'
-                      : `${btnGhost} h-7 px-2 text-[11px]`
-                  }
-                >
-                  {hideBusy ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : release.is_hidden ? (
-                    <>
-                      <Eye className="w-3.5 h-3.5" />
-                      <span>{t.restoreReleaseBtn}</span>
-                    </>
-                  ) : (
-                    <>
-                      <EyeOff className="w-3.5 h-3.5" />
-                      <span className="hidden sm:inline">{t.hideReleaseBtn}</span>
-                    </>
-                  )}
-                </button>
-              </Tooltip>
-            )}
-
-            {release.spotify_url && (
-              <Tooltip content={t.openInSpotify} align="end">
-                <a
-                  href={release.spotify_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={t.openInSpotify}
-                  className="w-7 h-7 rounded-lg text-[#1DB954] hover:bg-[#1DB954]/15 inline-flex items-center justify-center transition-colors"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-              </Tooltip>
-            )}
-          </div>
         </div>
       </div>
     </div>

@@ -2664,31 +2664,18 @@ app.put('/api/releases/:id/best-track', requireAuth, async (req, res) => {
     return;
   }
 
-  await db.batch([
-    {
-      sql: `INSERT INTO release_best_tracks (user_id, release_id, song_id, updated_at)
-            VALUES (?, ?, ?, ?)
-            ON CONFLICT(user_id, release_id) DO UPDATE SET song_id = excluded.song_id, updated_at = excluded.updated_at`,
-      args: [userId, releaseId, songId, now],
-    },
-    {
-      sql: `INSERT INTO song_ratings (user_id, song_id, rating, rank_order, rated_at, updated_at)
-            VALUES (?, ?, 100, NULL, ?, ?)
-            ON CONFLICT(user_id, song_id) DO UPDATE SET
-              rank_order = CASE WHEN song_ratings.rating = 100 THEN song_ratings.rank_order ELSE NULL END,
-              rating = 100,
-              rated_at = excluded.rated_at,
-              updated_at = excluded.updated_at`,
-      args: [userId, songId, now, now],
-    },
-  ]);
+  await db.run(
+    `INSERT INTO release_best_tracks (user_id, release_id, song_id, updated_at)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT(user_id, release_id) DO UPDATE SET song_id = excluded.song_id, updated_at = excluded.updated_at`,
+    [userId, releaseId, songId, now]
+  );
 
   res.json({
     ok: true,
     releaseId,
     bestSongId: songId,
     bestSongTitle: String(trackRow.title),
-    songRating: 100,
     updatedAt: now,
   });
 });

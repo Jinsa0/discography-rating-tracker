@@ -28,6 +28,8 @@ export function GlobalMiniPlayer() {
   const { t, lang } = usePreferences();
   const {
     currentTrack,
+    playerMode,
+    setPlayerMode,
     activeSource,
     isPlaying,
     currentTime,
@@ -260,8 +262,42 @@ export function GlobalMiniPlayer() {
               </span>
             </div>
 
-            {/* Desktop volume + queue + manual YouTube edit + close */}
+            {/* Desktop volume + source + queue + manual YouTube edit + close */}
             <div className="hidden sm:flex items-center gap-2 shrink-0">
+              <div
+                role="group"
+                aria-label={t.playerSwitchTitle}
+                className="inline-flex items-center p-0.5 rounded-lg bg-[#13151c] border border-white/[0.08]"
+              >
+                <button
+                  type="button"
+                  onClick={() => setPlayerMode('youtube')}
+                  title={t.playerModeYoutube}
+                  aria-label={t.playerModeYoutube}
+                  aria-pressed={playerMode === 'youtube'}
+                  className={`w-6 h-6 rounded-md inline-flex items-center justify-center transition-colors cursor-pointer ${
+                    playerMode === 'youtube'
+                      ? 'bg-[#ef4444]/20 text-[#f87171]'
+                      : 'text-[#9ca3af] hover:text-[#f3efe6]'
+                  }`}
+                >
+                  <Youtube className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPlayerMode('spotify')}
+                  title={t.playerModeSpotify}
+                  aria-label={t.playerModeSpotify}
+                  aria-pressed={playerMode === 'spotify'}
+                  className={`w-6 h-6 rounded-md inline-flex items-center justify-center transition-colors cursor-pointer ${
+                    playerMode === 'spotify'
+                      ? 'bg-[#1DB954]/20 text-[#1DB954]'
+                      : 'text-[#9ca3af] hover:text-[#f3efe6]'
+                  }`}
+                >
+                  <Disc3 className="w-3.5 h-3.5" />
+                </button>
+              </div>
               <button
                 type="button"
                 onClick={() => setQueueOpen((v) => !v)}

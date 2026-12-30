@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import {
   ChevronDown,
   ChevronUp,
-  ChevronsUp,
   Clock,
   Disc3,
   GripVertical,
@@ -57,6 +56,7 @@ interface SongRowProps {
   ) => void;
   currentReleaseId?: number;
   isBestTrackOnCurrentRelease?: boolean;
+  isPickingBestTrack?: boolean;
   bestTrackBusy?: boolean;
   onToggleBestTrack?: () => void;
   canMoveUp?: boolean;
@@ -80,13 +80,13 @@ export function SongRow({
   onSongUpdated,
   currentReleaseId,
   isBestTrackOnCurrentRelease = false,
+  isPickingBestTrack = false,
   bestTrackBusy = false,
   onToggleBestTrack,
   canMoveUp = false,
   canMoveDown = false,
   onMoveUp,
   onMoveDown,
-  onMoveToTop,
   isDragging = false,
   isDragOver = false,
   onDragStartRow,
@@ -172,17 +172,30 @@ export function SongRow({
         onDragOver={onDragOverRow}
         onDrop={onDropRow}
         onDragEnd={onDragEndRow}
+        onClick={
+          isPickingBestTrack && onToggleBestTrack
+            ? (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onToggleBestTrack();
+              }
+            : undefined
+        }
         data-density="compact"
         className={`group rounded-xl border transition-all duration-150 ${
-          isBestTrackOnCurrentRelease
-            ? 'bg-gradient-to-r from-[#e09f5a]/[0.08] via-[#13151c] to-[#13151c] border-[#e09f5a]/45'
-            : 'bg-[#13151c] border-white/[0.07] hover:border-white/[0.15]'
+          isPickingBestTrack
+            ? isBestTrackOnCurrentRelease
+              ? 'bg-gradient-to-r from-[#e09f5a]/[0.14] via-[#13151c] to-[#13151c] border-[#e09f5a]/70 cursor-pointer ring-1 ring-[#e09f5a]/40'
+              : 'bg-[#13151c] border-[#e09f5a]/25 hover:border-[#e09f5a]/80 hover:bg-[#e09f5a]/[0.06] cursor-pointer'
+            : isBestTrackOnCurrentRelease
+              ? 'bg-gradient-to-r from-[#e09f5a]/[0.08] via-[#13151c] to-[#13151c] border-[#e09f5a]/45'
+              : 'bg-[#13151c] border-white/[0.07] hover:border-white/[0.15]'
         } ${isDragOver ? 'ring-2 ring-[#e09f5a]/70' : ''} ${isDragging ? 'opacity-55' : ''}`}
       >
-        <div className="min-h-[48px] px-2.5 sm:px-3 py-1.5 flex items-center gap-2 sm:gap-2.5">
+        <div className={`min-h-[48px] px-2.5 sm:px-3 py-1.5 flex items-center gap-2 sm:gap-2.5 ${isPickingBestTrack ? 'pointer-events-none' : ''}`}>
           {/* Drag / Reorder arrows or Track Number */}
           {showReorderControls && (
-            <div className="flex items-center gap-0.5 shrink-0">
+            <div className="flex items-center gap-0.5 shrink-0 opacity-45 group-hover:opacity-100 transition-opacity">
               <span title={t.reorderSameScoreHint} className="text-[#6b7280] cursor-grab active:cursor-grabbing">
                 <GripVertical className="w-3.5 h-3.5" />
               </span>
@@ -206,17 +219,6 @@ export function SongRow({
                   <ChevronDown className="w-3 h-3" />
                 </button>
               </div>
-              {onMoveToTop && canMoveUp && (
-                <button
-                  type="button"
-                  onClick={onMoveToTop}
-                  title={lang === 'uk' ? 'На початок групи' : 'Move to top of score group'}
-                  aria-label={lang === 'uk' ? 'На початок групи' : 'Move to top of score group'}
-                  className="w-4 h-5 flex items-center justify-center text-[#9ca3af] hover:text-[#e09f5a] cursor-pointer"
-                >
-                  <ChevronsUp className="w-3.5 h-3.5" />
-                </button>
-              )}
             </div>
           )}
 
@@ -328,26 +330,48 @@ export function SongRow({
 
           {/* Score Badge / Drawer Toggle */}
           <div className="flex items-center gap-1.5 shrink-0">
-            {onToggleBestTrack && (
-              <button
-                type="button"
-                disabled={bestTrackBusy}
-                onClick={onToggleBestTrack}
-                title={
-                  isBestTrackOnCurrentRelease ? t.removeBestTrackTooltip : t.bestTrackTooltip
-                }
-                className={`hidden sm:inline-flex w-7 h-7 rounded-lg items-center justify-center border transition-colors cursor-pointer ${
-                  isBestTrackOnCurrentRelease
-                    ? 'bg-[#e09f5a]/25 text-[#f3c969] border-[#e09f5a]/60'
-                    : 'bg-white/[0.03] hover:bg-[#e09f5a]/15 text-[#9ca3af] hover:text-[#e09f5a] border-white/10'
-                }`}
-              >
+            {isPickingBestTrack ? (
+              <span className="inline-flex items-center gap-1 px-2.5 h-7 rounded-lg text-[11px] font-semibold text-[#f3c969] bg-[#e09f5a]/15 border border-[#e09f5a]/40">
                 {bestTrackBusy ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 ) : (
                   <Trophy className="w-3.5 h-3.5" />
                 )}
-              </button>
+                <span className="hidden sm:inline">
+                  {isBestTrackOnCurrentRelease
+                    ? lang === 'uk'
+                      ? 'Обрано'
+                      : 'Selected'
+                    : lang === 'uk'
+                      ? 'Обрати'
+                      : 'Pick'}
+                </span>
+              </span>
+            ) : (
+              onToggleBestTrack && (
+                <button
+                  type="button"
+                  disabled={bestTrackBusy}
+                  onClick={onToggleBestTrack}
+                  title={
+                    isBestTrackOnCurrentRelease ? t.removeBestTrackTooltip : t.bestTrackTooltip
+                  }
+                  aria-label={
+                    isBestTrackOnCurrentRelease ? t.removeBestTrackTooltip : t.bestTrackTooltip
+                  }
+                  className={`hidden sm:inline-flex w-7 h-7 rounded-lg items-center justify-center transition-opacity cursor-pointer ${
+                    isBestTrackOnCurrentRelease
+                      ? 'text-[#f3c969] opacity-0 pointer-events-none group-hover:opacity-80 group-hover:pointer-events-auto hover:!opacity-100 hover:bg-[#e09f5a]/15'
+                      : 'text-[#9ca3af] hover:text-[#f3c969] opacity-0 pointer-events-none group-hover:opacity-45 group-hover:pointer-events-auto hover:!opacity-100 hover:bg-white/[0.06]'
+                  }`}
+                >
+                  {bestTrackBusy ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Trophy className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              )
             )}
 
             <button
@@ -456,14 +480,27 @@ export function SongRow({
       onDragOver={onDragOverRow}
       onDrop={onDropRow}
       onDragEnd={onDragEndRow}
+      onClick={
+        isPickingBestTrack && onToggleBestTrack
+          ? (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onToggleBestTrack();
+            }
+          : undefined
+      }
       data-density="detailed"
       className={`group rounded-2xl border p-3 sm:p-4 transition-all duration-200 shadow-sm hover:shadow-lg hover:shadow-black/15 ${
-        isBestTrackOnCurrentRelease
-          ? 'bg-gradient-to-r from-[#e09f5a]/[0.08] via-[#13151c] to-[#13151c] border-[#e09f5a]/45'
-          : 'bg-[#13151c] border-white/[0.07] hover:border-white/[0.15]'
+        isPickingBestTrack
+          ? isBestTrackOnCurrentRelease
+            ? 'bg-gradient-to-r from-[#e09f5a]/[0.14] via-[#13151c] to-[#13151c] border-[#e09f5a]/70 cursor-pointer ring-1 ring-[#e09f5a]/40'
+            : 'bg-[#13151c] border-[#e09f5a]/25 hover:border-[#e09f5a]/80 hover:bg-[#e09f5a]/[0.06] cursor-pointer'
+          : isBestTrackOnCurrentRelease
+            ? 'bg-gradient-to-r from-[#e09f5a]/[0.08] via-[#13151c] to-[#13151c] border-[#e09f5a]/45'
+            : 'bg-[#13151c] border-white/[0.07] hover:border-white/[0.15]'
       } ${isDragOver ? 'ring-2 ring-[#e09f5a]/70' : ''} ${isDragging ? 'opacity-55' : ''}`}
     >
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-center">
+      <div className={`grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-center ${isPickingBestTrack ? 'pointer-events-none' : ''}`}>
         <div className="lg:col-span-4 flex items-start gap-2.5 sm:gap-3.5 min-w-0">
           {showReorderControls && (
             <div className="flex flex-col items-center gap-0.5 pt-0.5 shrink-0">
@@ -526,6 +563,22 @@ export function SongRow({
               <h3 className="font-semibold text-[#f3efe6] text-sm sm:text-base leading-snug break-words line-clamp-2 sm:truncate max-w-full">
                 {song.title}
               </h3>
+              {!isBestTrackOnCurrentRelease && onToggleBestTrack && !isPickingBestTrack && (
+                <button
+                  type="button"
+                  disabled={bestTrackBusy}
+                  onClick={onToggleBestTrack}
+                  title={t.bestTrackTooltip}
+                  aria-label={t.bestTrackTooltip}
+                  className="hidden sm:inline-flex w-6 h-6 rounded-md items-center justify-center text-[#9ca3af] hover:text-[#f3c969] opacity-0 pointer-events-none group-hover:opacity-45 group-hover:pointer-events-auto hover:!opacity-100 hover:bg-white/[0.06] transition-opacity cursor-pointer"
+                >
+                  {bestTrackBusy ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Trophy className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              )}
               {song.version_tag && (
                 <span className="px-2 py-0.5 rounded-md text-[10px] sm:text-[11px] font-medium bg-[#e09f5a]/15 text-[#e09f5a] border border-[#e09f5a]/30">
                   {song.version_tag}
@@ -568,34 +621,22 @@ export function SongRow({
               )}
             </div>
 
-            {(onToggleBestTrack || otherBestBadges.length > 0) && (
+            {(isBestTrackOnCurrentRelease || otherBestBadges.length > 0) && (
               <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
-                {onToggleBestTrack && (
+                {isBestTrackOnCurrentRelease && (
                   <button
                     type="button"
-                    disabled={bestTrackBusy}
+                    disabled={bestTrackBusy || !onToggleBestTrack}
                     onClick={onToggleBestTrack}
-                    title={
-                      isBestTrackOnCurrentRelease
-                        ? t.removeBestTrackTooltip
-                        : t.bestTrackTooltip
-                    }
-                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border inline-flex items-center gap-1 transition-colors ${
-                      isBestTrackOnCurrentRelease
-                        ? 'bg-[#e09f5a]/25 text-[#f3c969] border-[#e09f5a]/60 shadow-sm'
-                        : 'bg-white/[0.04] hover:bg-[#e09f5a]/15 text-[#9ca3af] hover:text-[#e09f5a] border-white/10 hover:border-[#e09f5a]/40'
-                    }`}
+                    title={t.removeBestTrackTooltip}
+                    className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold border inline-flex items-center gap-1 bg-[#e09f5a]/20 text-[#f3c969] border-[#e09f5a]/55 hover:bg-[#e09f5a]/30 transition-colors cursor-pointer"
                   >
                     {bestTrackBusy ? (
                       <Loader2 className="w-3 h-3 animate-spin" />
                     ) : (
                       <Trophy className="w-3 h-3 shrink-0" />
                     )}
-                    <span>
-                      {isBestTrackOnCurrentRelease
-                        ? t.bestTrackInReleaseBadge
-                        : t.pickBestTrackBtn}
-                    </span>
+                    <span>{t.bestTrackInReleaseBadge}</span>
                   </button>
                 )}
 

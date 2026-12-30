@@ -5,8 +5,6 @@ import {
   CheckSquare,
   Disc3,
   Eraser,
-  Eye,
-  EyeOff,
   Loader2,
   X,
 } from 'lucide-react';
@@ -351,44 +349,6 @@ export function ReleasesPage() {
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           {!bulkMode && (
-            <div className="inline-flex rounded-xl bg-[#13151c] p-1 border border-white/[0.08]">
-              {(
-                [
-                  {
-                    key: 'visible' as const,
-                    label: t.filterVisibleReleases,
-                    icon: <Eye className="w-3.5 h-3.5" />,
-                  },
-                  {
-                    key: 'hidden' as const,
-                    label: t.filterHiddenReleases(hiddenTotal),
-                    icon: <EyeOff className="w-3.5 h-3.5" />,
-                  },
-                  {
-                    key: 'all' as const,
-                    label: t.filterAllReleases,
-                    icon: null,
-                  },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.key}
-                  type="button"
-                  onClick={() => handleChange({ ...filters, hiddenFilter: opt.key })}
-                  className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-                    activeHiddenFilter === opt.key
-                      ? 'bg-[#e09f5a] text-[#0b0c10]'
-                      : 'text-[#9ca3af] hover:text-[#f3efe6]'
-                  }`}
-                >
-                  {opt.icon}
-                  <span>{opt.label}</span>
-                </button>
-              ))}
-            </div>
-          )}
-
-          {!bulkMode && (
             <Tooltip content={t.bulkManageTooltip} align="end">
               <button
                 type="button"
@@ -425,6 +385,7 @@ export function ReleasesPage() {
         mode="releases"
         studioOnly={isStudioOnly}
         onToggleStudioOnly={handleToggleStudioOnly}
+        hiddenTotal={hiddenTotal}
       />
 
       {loading && !hasLoadedOnce.current ? (

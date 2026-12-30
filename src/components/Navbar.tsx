@@ -50,14 +50,34 @@ export function Navbar() {
   const [scrollHidden, setScrollHidden] = useState(false);
   const [hoverRevealed, setHoverRevealed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [unreadNotifCount, setUnreadNotifCount] = useState(0);
 
   const lastScrollYRef = useRef<number>(typeof window !== 'undefined' ? window.scrollY : 0);
   const mobileMenuOpenRef = useRef(mobileMenuOpen);
+  const profileMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     mobileMenuOpenRef.current = mobileMenuOpen;
   }, [mobileMenuOpen]);
+
+  useEffect(() => {
+    if (!profileMenuOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (profileMenuRef.current && !profileMenuRef.current.contains(e.target as Node)) {
+        setProfileMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setProfileMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onDocClick);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [profileMenuOpen]);
 
   const setCollapsed = (next: boolean) => {
     setManualCollapsed(next);
@@ -70,6 +90,7 @@ export function Navbar() {
 
   useEffect(() => {
     setMobileMenuOpen(false);
+    setProfileMenuOpen(false);
   }, [location.pathname]);
 
   useEffect(() => {
@@ -248,114 +269,40 @@ export function Navbar() {
               </Tooltip>
             </div>
 
-            <div
-              role="group"
-              aria-label={t.playerSwitchTitle}
-              className="hidden sm:inline-flex items-center p-0.5 rounded-xl bg-[#13151c] border border-white/[0.08] shrink-0"
-            >
-              <Tooltip content={t.playerModeYoutube} position="bottom">
-                <button
-                  type="button"
-                  onClick={() => setPlayerMode('youtube')}
-                  aria-label={t.playerModeYoutube}
-                  aria-pressed={playerMode === 'youtube'}
-                  className={`w-6 h-6 rounded-lg inline-flex items-center justify-center transition-all cursor-pointer ${
-                    playerMode === 'youtube'
-                      ? 'bg-[#ef4444]/20 text-[#f87171] border border-[#ef4444]/40'
-                      : 'text-[#9ca3af] hover:text-[#f3efe6] border border-transparent'
-                  }`}
-                >
-                  <Youtube className="w-3.5 h-3.5 shrink-0" />
-                </button>
-              </Tooltip>
-              <Tooltip content={t.playerModeSpotify} position="bottom">
-                <button
-                  type="button"
-                  onClick={() => setPlayerMode('spotify')}
-                  aria-label={t.playerModeSpotify}
-                  aria-pressed={playerMode === 'spotify'}
-                  className={`w-6 h-6 rounded-lg inline-flex items-center justify-center transition-all cursor-pointer ${
-                    playerMode === 'spotify'
-                      ? 'bg-[#1DB954]/20 text-[#1DB954] border border-[#1DB954]/40'
-                      : 'text-[#9ca3af] hover:text-[#f3efe6] border border-transparent'
-                  }`}
-                >
-                  <Disc3 className="w-3.5 h-3.5 shrink-0" />
-                </button>
-              </Tooltip>
-            </div>
-
             <div className="hidden md:inline-flex">
               <PreferencesToggle />
             </div>
 
             {user && <NotificationBell onUnreadCountChange={setUnreadNotifCount} />}
 
-            <div className="hidden xl:inline-flex">
-              <Tooltip content={t.navSettings} position="bottom" align="end">
-                <NavLink
-                  to="/settings"
-                  aria-label={t.navSettings}
-                  className={({ isActive }) =>
-                    `${btnIcon} ${
-                      isActive ? 'bg-[#d95d4e]/20 text-[#f3efe6] border-[#d95d4e]/45' : ''
-                    }`
-                  }
-                >
-                  <Settings className="w-3.5 h-3.5 shrink-0" />
-                </NavLink>
-              </Tooltip>
-            </div>
-
-            {user?.isAdmin && (
-              <div className="hidden xl:inline-flex">
-                <Tooltip content={t.navAdmin} position="bottom" align="end">
-                  <NavLink
-                    to="/admin"
-                    aria-label={t.navAdmin}
-                    className={({ isActive }) =>
-                      `${btnIcon} ${
-                        isActive ? 'bg-[#5fb38e]/20 text-[#5fb38e] border-[#5fb38e]/45' : ''
-                      }`
-                    }
-                  >
-                    <span className="relative flex items-center justify-center">
-                      <Activity className="w-3.5 h-3.5 shrink-0 text-[#5fb38e]" />
-                      <span className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-[#5fb38e]" />
-                    </span>
-                  </NavLink>
-                </Tooltip>
-              </div>
-            )}
-
             {user && (
-              <div className="hidden sm:flex items-center gap-1 pl-1 pr-0.5 py-0.5 rounded-xl bg-[#13151c] border border-white/[0.08] min-w-0 shrink-0">
-                <Tooltip content={t.navProfile} position="bottom" align="end">
-                  <NavLink
-                    to="/profile"
-                    aria-label={t.navProfile}
-                    className={({ isActive }) =>
-                      `flex items-center gap-1.5 px-1 py-0.5 rounded-lg transition-colors min-w-0 ${
-                        isActive ? 'bg-white/10 text-[#e09f5a]' : 'hover:bg-white/10 text-[#e5e0d5]'
-                      }`
-                    }
-                  >
-                    {user.avatarUrl ? (
-                      <img
-                        src={user.avatarUrl}
-                        alt={user.displayName}
-                        className="w-6 h-6 rounded-full object-cover shrink-0 border border-white/15"
-                      />
-                    ) : (
-                      <div className="w-6 h-6 rounded-full bg-[#d95d4e]/25 text-[#d95d4e] text-[11px] font-bold flex items-center justify-center uppercase shrink-0">
-                        {user.displayName.slice(0, 1)}
-                      </div>
-                    )}
-                    <span className="hidden 2xl:inline text-xs font-medium max-w-[84px] truncate">
-                      {user.displayName}
-                    </span>
-                  </NavLink>
-                </Tooltip>
+              <div
+                ref={profileMenuRef}
+                className="relative hidden sm:flex items-center gap-0.5 pl-1 pr-0.5 py-0.5 rounded-xl bg-[#13151c] border border-white/[0.08] min-w-0 shrink-0"
+              >
+                <button
+                  type="button"
+                  onClick={() => setProfileMenuOpen((v) => !v)}
+                  aria-expanded={profileMenuOpen}
+                  aria-label={t.navProfile}
+                  className="flex items-center gap-1.5 px-1 py-0.5 rounded-lg hover:bg-white/10 text-[#e5e0d5] transition-colors min-w-0 cursor-pointer"
+                >
+                  {user.avatarUrl ? (
+                    <img
+                      src={user.avatarUrl}
+                      alt={user.displayName}
+                      className="w-6 h-6 rounded-full object-cover shrink-0 border border-white/15"
+                    />
+                  ) : (
+                    <div className="w-6 h-6 rounded-full bg-[#d95d4e]/25 text-[#d95d4e] text-[11px] font-bold flex items-center justify-center uppercase shrink-0">
+                      {user.displayName.slice(0, 1)}
+                    </div>
+                  )}
+                  <ChevronDown
+                    className={`w-3 h-3 text-[#9ca3af] transition-transform ${profileMenuOpen ? 'rotate-180' : ''}`}
+                  />
+                </button>
+
                 <Tooltip content={t.logoutTitle} position="bottom" align="end">
                   <button
                     type="button"
@@ -366,21 +313,98 @@ export function Navbar() {
                     <LogOut className="w-3.5 h-3.5" />
                   </button>
                 </Tooltip>
+
+                {profileMenuOpen && (
+                  <div className="absolute right-0 top-full mt-2 w-56 rounded-2xl bg-[#13151c] border border-white/15 shadow-2xl shadow-black/50 p-1.5 space-y-1 z-50">
+                    <div className="px-2.5 py-1.5 border-b border-white/[0.07]">
+                      <div className="text-xs font-semibold text-[#f3efe6] truncate">
+                        {user.displayName}
+                      </div>
+                      <div className="text-[10px] text-[#6b7280] font-mono-num truncate">
+                        @{user.slug}
+                      </div>
+                    </div>
+
+                    <NavLink
+                      to="/profile"
+                      onClick={() => setProfileMenuOpen(false)}
+                      className="w-full px-2.5 py-2 rounded-xl text-xs font-medium text-[#e5e0d5] hover:bg-white/[0.07] flex items-center gap-2"
+                    >
+                      <UserIcon className="w-3.5 h-3.5 text-[#e09f5a] shrink-0" />
+                      <span>{t.navProfile}</span>
+                    </NavLink>
+
+                    <NavLink
+                      to="/settings"
+                      onClick={() => setProfileMenuOpen(false)}
+                      className="w-full px-2.5 py-2 rounded-xl text-xs font-medium text-[#e5e0d5] hover:bg-white/[0.07] flex items-center gap-2"
+                    >
+                      <Settings className="w-3.5 h-3.5 text-[#9ca3af] shrink-0" />
+                      <span>{t.navSettings}</span>
+                    </NavLink>
+
+                    {user.isAdmin && (
+                      <NavLink
+                        to="/admin"
+                        onClick={() => setProfileMenuOpen(false)}
+                        className="w-full px-2.5 py-2 rounded-xl text-xs font-medium text-[#5fb38e] hover:bg-[#5fb38e]/10 flex items-center gap-2"
+                      >
+                        <Activity className="w-3.5 h-3.5 shrink-0" />
+                        <span>{t.navAdmin}</span>
+                      </NavLink>
+                    )}
+
+                    <div className="px-2.5 py-1.5 border-t border-white/[0.07] space-y-1.5">
+                      <div className="text-[10px] text-[#9ca3af] font-medium">
+                        {t.playerSwitchTitle}
+                      </div>
+                      <div className="grid grid-cols-2 gap-1 rounded-lg bg-[#0b0c10] p-0.5 border border-white/[0.08]">
+                        <button
+                          type="button"
+                          onClick={() => setPlayerMode('youtube')}
+                          aria-pressed={playerMode === 'youtube'}
+                          className={`py-1 rounded-md text-[11px] font-medium inline-flex items-center justify-center gap-1 cursor-pointer ${
+                            playerMode === 'youtube'
+                              ? 'bg-[#ef4444]/20 text-[#f87171]'
+                              : 'text-[#9ca3af] hover:text-[#f3efe6]'
+                          }`}
+                        >
+                          <Youtube className="w-3 h-3" />
+                          <span>YouTube</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPlayerMode('spotify')}
+                          aria-pressed={playerMode === 'spotify'}
+                          className={`py-1 rounded-md text-[11px] font-medium inline-flex items-center justify-center gap-1 cursor-pointer ${
+                            playerMode === 'spotify'
+                              ? 'bg-[#1DB954]/20 text-[#1DB954]'
+                              : 'text-[#9ca3af] hover:text-[#f3efe6]'
+                          }`}
+                        >
+                          <Disc3 className="w-3 h-3" />
+                          <span>Spotify</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="pt-1 border-t border-white/[0.07]">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProfileMenuOpen(false);
+                          handleCollapseClick();
+                        }}
+                        className="w-full px-2.5 py-2 rounded-xl text-xs font-medium text-[#9ca3af] hover:text-[#f3efe6] hover:bg-white/[0.07] flex items-center gap-2 cursor-pointer"
+                      >
+                        <ChevronUp className="w-3.5 h-3.5 shrink-0" />
+                        <span>{collapseLabel}</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
-
-            <div className="hidden sm:inline-flex">
-              <Tooltip content={collapseLabel} position="bottom" align="end">
-                <button
-                  type="button"
-                  onClick={handleCollapseClick}
-                  aria-label={collapseLabel}
-                  className={btnIcon}
-                >
-                  <ChevronUp className="w-4 h-4 shrink-0" />
-                </button>
-              </Tooltip>
-            </div>
 
             <button
               type="button"

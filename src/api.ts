@@ -333,7 +333,6 @@ export const api = {
       releaseId: number;
       bestSongId: number | null;
       bestSongTitle: string | null;
-      songRating?: number;
       updatedAt: string;
     }>(`/api/releases/${releaseId}/best-track`, {
       method: 'PUT',

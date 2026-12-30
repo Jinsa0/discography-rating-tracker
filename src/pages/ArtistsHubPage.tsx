@@ -5,6 +5,7 @@ import {
   Disc3,
   Globe2,
   Loader2,
+  MoreHorizontal,
   Music2,
   Plus,
   RefreshCw,
@@ -20,9 +21,7 @@ import type { GlobalStatsResponse } from '../types';
 import { SongRow } from '../components/SongRow';
 import { EmptyLibraryOnboarding } from '../components/EmptyLibraryOnboarding';
 import { ReleaseCard } from '../components/ReleaseCard';
-import { Tooltip } from '../components/Tooltip';
 import { VinylStackEmblem } from '../components/VinylStackEmblem';
-import { btnDanger, btnPrimary, btnSecondary } from '../components/ui/buttonStyles';
 import {
   canMoveWithinSameRating,
   hasAnyTiedRating,
@@ -47,9 +46,30 @@ export function ArtistsHubPage() {
     errorCode?: string | null;
   } | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const [openArtistMenuId, setOpenArtistMenuId] = useState<number | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [dragSongId, setDragSongId] = useState<number | null>(null);
   const [dragOverSongId, setDragOverSongId] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (openArtistMenuId === null) return;
+    const onDocClick = () => {
+      setOpenArtistMenuId(null);
+      setConfirmDeleteId(null);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpenArtistMenuId(null);
+        setConfirmDeleteId(null);
+      }
+    };
+    document.addEventListener('click', onDocClick);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('click', onDocClick);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [openArtistMenuId]);
 
   const loadGlobal = useCallback(async () => {
     try {
@@ -157,11 +177,11 @@ export function ArtistsHubPage() {
             <VinylStackEmblem size="lg" />
           </div>
 
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
             <button
               type="button"
               onClick={openAddModal}
-              className="px-5 py-3 rounded-xl bg-[#d95d4e] hover:bg-[#c84d3e] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-lg shadow-[#d95d4e]/25 shrink-0 transition-colors cursor-pointer"
+              className="flex-1 sm:flex-initial px-4 py-2.5 rounded-xl bg-[#d95d4e] hover:bg-[#c84d3e] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-lg shadow-[#d95d4e]/25 shrink-0 transition-colors cursor-pointer"
             >
               <Plus className="w-4 h-4 shrink-0" />
               <span>{t.addNewArtist}</span>
@@ -169,7 +189,7 @@ export function ArtistsHubPage() {
             <button
               type="button"
               onClick={openQuickRateModal}
-              className="px-4 py-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/12 text-[#f3efe6] text-sm font-semibold inline-flex items-center justify-center gap-2 shrink-0 transition-colors cursor-pointer"
+              className="flex-1 sm:flex-initial px-3.5 py-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/12 text-[#f3efe6] text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-2 shrink-0 transition-colors cursor-pointer"
             >
               <Music2 className="w-4 h-4 text-[#e09f5a] shrink-0" />
               <span>{t.onboardingQuickRateCta}</span>
@@ -183,18 +203,10 @@ export function ArtistsHubPage() {
                   openAddModal();
                 }
               }}
-              className="px-4 py-3 rounded-xl bg-[#1db954]/15 hover:bg-[#1db954]/25 border border-[#1db954]/40 text-[#34d399] text-sm font-semibold inline-flex items-center justify-center gap-2 shrink-0 transition-colors cursor-pointer"
+              className="px-3 py-2.5 rounded-xl bg-[#1db954]/10 hover:bg-[#1db954]/20 border border-[#1db954]/30 text-[#34d399] text-xs font-medium inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors cursor-pointer"
             >
-              <Disc3 className="w-4 h-4 text-[#1db954] shrink-0" />
-              <span>
-                {spotifyStatus?.personalSpotifyArtistId
-                  ? lang === 'uk'
-                    ? 'Мій Spotify'
-                    : 'My Spotify'
-                  : lang === 'uk'
-                    ? 'Додати мій Spotify'
-                    : 'Add My Spotify'}
-              </span>
+              <Disc3 className="w-3.5 h-3.5 text-[#1db954] shrink-0" />
+              <span>{lang === 'uk' ? 'Мій Spotify' : 'My Spotify'}</span>
             </button>
           </div>
         </div>
@@ -258,10 +270,12 @@ export function ArtistsHubPage() {
           {stats.artistLeaderboard.map((artist) => {
             const isSyncing = syncingArtistId === artist.id;
             const isConfirmingDel = confirmDeleteId === artist.id;
+            const isMenuOpen = openArtistMenuId === artist.id;
             return (
               <div
                 key={artist.id}
-                className="rounded-2xl bg-[#13151c] border border-white/[0.08] hover:border-white/20 p-4 sm:p-5 flex flex-col justify-between gap-4 transition-all"
+                onClick={() => handleOpenArtist(artist.id)}
+                className="group relative rounded-2xl bg-[#13151c] border border-white/[0.08] hover:border-[#e09f5a]/40 p-4 sm:p-5 flex flex-col justify-between gap-4 transition-all cursor-pointer"
               >
                 <div className="flex items-start gap-4">
                   <div className="w-16 h-16 rounded-2xl overflow-hidden bg-[#1a1d27] border border-white/10 shrink-0 flex items-center justify-center">
@@ -275,8 +289,8 @@ export function ArtistsHubPage() {
                       <Disc3 className="w-8 h-8 text-[#4b5563]" />
                     )}
                   </div>
-                  <div className="min-w-0 flex-1">
-                    <h3 className="font-display text-lg font-bold text-[#f3efe6] truncate">
+                  <div className="min-w-0 flex-1 pr-7">
+                    <h3 className="font-display text-lg font-bold text-[#f3efe6] group-hover:text-[#e09f5a] transition-colors truncate">
                       {artist.name}
                     </h3>
                     <div className="mt-1 text-xs text-[#9ca3af] font-mono-num">
@@ -291,6 +305,73 @@ export function ArtistsHubPage() {
                       </span>
                     </div>
                   </div>
+                </div>
+
+                {/* Corner actions menu */}
+                <div
+                  className="absolute top-3.5 right-3.5"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmDeleteId(null);
+                      setOpenArtistMenuId((prev) => (prev === artist.id ? null : artist.id));
+                    }}
+                    aria-expanded={isMenuOpen}
+                    aria-label={lang === 'uk' ? 'Дії з виконавцем' : 'Artist actions'}
+                    className={`w-7 h-7 rounded-lg flex items-center justify-center text-[#9ca3af] hover:text-[#f3efe6] hover:bg-white/10 transition-all cursor-pointer ${
+                      isMenuOpen
+                        ? 'opacity-100 bg-white/10 text-[#f3efe6]'
+                        : 'sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100'
+                    }`}
+                  >
+                    {isSyncing ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-[#e09f5a]" />
+                    ) : (
+                      <MoreHorizontal className="w-4 h-4" />
+                    )}
+                  </button>
+
+                  {isMenuOpen && (
+                    <div className="absolute right-0 top-full mt-1 w-48 rounded-xl bg-[#13151c] border border-white/15 shadow-2xl shadow-black/50 p-1 space-y-0.5 z-30">
+                      <button
+                        type="button"
+                        disabled={syncingArtistId !== null}
+                        onClick={() => {
+                          setOpenArtistMenuId(null);
+                          void handleSyncArtist(artist.id);
+                        }}
+                        className="w-full px-2.5 py-2 rounded-lg text-left text-xs font-medium text-[#e5e0d5] hover:bg-white/[0.07] flex items-center gap-2 disabled:opacity-50 cursor-pointer"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 text-[#e09f5a] shrink-0 ${isSyncing ? 'animate-spin' : ''}`} />
+                        <span>{t.checkUpdatesTitle}</span>
+                      </button>
+
+                      {isConfirmingDel ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenArtistMenuId(null);
+                            void handleDeleteArtist(artist.id);
+                          }}
+                          className="w-full px-2.5 py-2 rounded-lg text-left text-xs font-semibold bg-[#d95d4e] hover:bg-[#c84d3e] text-white flex items-center gap-2 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                          <span>{t.confirmDelete}</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(artist.id)}
+                          className="w-full px-2.5 py-2 rounded-lg text-left text-xs font-medium text-[#e87c6f] hover:bg-[#d95d4e]/15 flex items-center gap-2 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                          <span>{t.deleteArtistTitle}</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 <div className="space-y-1.5">
@@ -321,7 +402,10 @@ export function ArtistsHubPage() {
                   syncError &&
                   syncError.artistId === artist.id &&
                   syncError.errorCode === 'SPOTIFY_API_FAILED' && (
-                    <div className="rounded-xl bg-[#d95d4e]/10 border border-[#d95d4e]/30 p-3 space-y-2">
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="rounded-xl bg-[#d95d4e]/10 border border-[#d95d4e]/30 p-3 space-y-2"
+                    >
                       <p className="text-[11px] text-[#e87c6f] leading-snug">{syncError.message}</p>
                       <p className="text-[11px] text-[#9ca3af] leading-snug">
                         {t.spotifyApiFailedHint}
@@ -345,51 +429,6 @@ export function ArtistsHubPage() {
                       </div>
                     </div>
                   )}
-
-                <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/[0.06]">
-                  <button
-                    type="button"
-                    onClick={() => handleOpenArtist(artist.id)}
-                    className={`${btnSecondary} flex-1 min-w-0 h-9 px-2.5 text-xs font-semibold hover:bg-[#d95d4e] hover:text-white hover:border-transparent truncate`}
-                  >
-                    {t.openOverview}
-                  </button>
-                  <Tooltip content={t.checkUpdatesTitle} align="end">
-                    <button
-                      type="button"
-                      disabled={syncingArtistId !== null}
-                      onClick={() => handleSyncArtist(artist.id)}
-                      aria-label={t.checkUpdatesTitle}
-                      className={`${btnSecondary} h-9 px-3 text-xs text-[#d1d5db]`}
-                    >
-                      <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-                      <span className="hidden sm:inline">{t.refresh}</span>
-                    </button>
-                  </Tooltip>
-
-                  {isConfirmingDel ? (
-                    <Tooltip content={t.deleteArtistDangerTooltip} align="end">
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteArtist(artist.id)}
-                        className={`${btnPrimary} h-9 px-3 text-xs`}
-                      >
-                        {t.confirmDelete}
-                      </button>
-                    </Tooltip>
-                  ) : (
-                    <Tooltip content={t.deleteArtistDangerTooltip} align="end">
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteId(artist.id)}
-                        aria-label={t.deleteArtistTitle}
-                        className={`${btnDanger} h-9 w-9`}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </Tooltip>
-                  )}
-                </div>
               </div>
             );
           })}

@@ -104,6 +104,7 @@ export function RatingControl({
 
   // Smart note state (never overwritten mid-typing)
   const [note, setNote] = useState<string>(initialNote);
+  const [noteExpanded, setNoteExpanded] = useState<boolean>(Boolean(initialNote.trim()));
   const [noteStatus, setNoteStatus] = useState<SaveStatus>('idle');
   const [noteError, setNoteError] = useState<string | null>(null);
   const [isNoteFocused, setIsNoteFocused] = useState(false);
@@ -162,6 +163,7 @@ export function RatingControl({
       setNote(initialNote);
       lastSavedNoteRef.current = initialNote;
       latestNoteRef.current = initialNote;
+      if (initialNote.trim()) setNoteExpanded(true);
     }
   }, [initialNote]);
 
@@ -469,112 +471,135 @@ export function RatingControl({
         </div>
       </div>
 
-      <div className="space-y-1.5 min-w-0">
-        <div className="relative flex items-start gap-2 min-w-0">
-          <MessageSquare className="w-3.5 h-3.5 text-[#6b7280] mt-2.5 shrink-0" />
-          <textarea
-            ref={textareaRef}
-            rows={1}
-            value={note}
-            placeholder={notePlaceholder || t.songNotePlaceholder}
-            onFocus={() => {
-              isFocusedRef.current = true;
-              setIsNoteFocused(true);
-              mouseAnchorRef.current = null;
-            }}
-            onChange={(e) => handleNoteChange(e.target.value)}
-            onKeyDown={(e) => {
-              if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-                e.preventDefault();
+      {(noteExpanded || note.trim().length > 0 || isNoteFocused) && (
+        <div className="space-y-1.5 min-w-0">
+          <div className="relative flex items-start gap-2 min-w-0">
+            <MessageSquare className="w-3.5 h-3.5 text-[#6b7280] mt-2.5 shrink-0" />
+            <textarea
+              ref={textareaRef}
+              rows={1}
+              value={note}
+              placeholder={notePlaceholder || t.songNotePlaceholder}
+              onFocus={() => {
+                isFocusedRef.current = true;
+                setIsNoteFocused(true);
+                mouseAnchorRef.current = null;
+              }}
+              onChange={(e) => handleNoteChange(e.target.value)}
+              onKeyDown={(e) => {
+                if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                  e.preventDefault();
+                  void commitNoteSave();
+                }
+              }}
+              onBlur={() => {
+                isFocusedRef.current = false;
+                setIsNoteFocused(false);
+                mouseAnchorRef.current = null;
+                if (!latestNoteRef.current.trim()) {
+                  setNoteExpanded(false);
+                }
                 void commitNoteSave();
-              }
-            }}
-            onBlur={() => {
-              isFocusedRef.current = false;
-              setIsNoteFocused(false);
-              mouseAnchorRef.current = null;
-              void commitNoteSave();
-            }}
-            className="w-full min-w-0 resize-y overflow-hidden rounded-lg bg-[#0b0c10]/70 border border-white/[0.08] px-3 py-2 text-xs sm:text-sm leading-relaxed text-[#e5e0d5] placeholder:text-[#6b7280] focus:outline-none focus:border-[#e09f5a]/50 transition-colors"
-          />
-        </div>
-
-        {(isNoteDirty || isNoteFocused || noteStatus === 'saving' || noteStatus === 'error') && (
-          <div className="flex items-center justify-end pl-5">
-            <button
-              type="button"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => void commitNoteSave()}
-              disabled={!isNoteDirty || noteStatus === 'saving'}
-              className={`h-7 px-2.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1.5 border transition-colors ${
-                isNoteDirty
-                  ? 'bg-[#e09f5a]/20 hover:bg-[#e09f5a]/30 text-[#e09f5a] border-[#e09f5a]/45'
-                  : 'bg-white/[0.03] text-[#6b7280] border-white/[0.08] opacity-60 cursor-default'
-              }`}
-            >
-              {noteStatus === 'saving' ? (
-                <Loader2 className="w-3 h-3 animate-spin" />
-              ) : (
-                <Save className="w-3 h-3" />
-              )}
-              <span>{t.saveNoteBtn}</span>
-            </button>
+              }}
+              className="w-full min-w-0 resize-y overflow-hidden rounded-lg bg-[#0b0c10]/70 border border-white/[0.08] px-3 py-2 text-xs sm:text-sm leading-relaxed text-[#e5e0d5] placeholder:text-[#6b7280] focus:outline-none focus:border-[#e09f5a]/50 transition-colors"
+            />
           </div>
-        )}
-      </div>
 
-      {historyTarget && (
+          {(isNoteDirty || isNoteFocused || noteStatus === 'saving' || noteStatus === 'error') && (
+            <div className="flex items-center justify-end pl-5">
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => void commitNoteSave()}
+                disabled={!isNoteDirty || noteStatus === 'saving'}
+                className={`h-7 px-2.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1.5 border transition-colors ${
+                  isNoteDirty
+                    ? 'bg-[#e09f5a]/20 hover:bg-[#e09f5a]/30 text-[#e09f5a] border-[#e09f5a]/45'
+                    : 'bg-white/[0.03] text-[#6b7280] border-white/[0.08] opacity-60 cursor-default'
+                }`}
+              >
+                {noteStatus === 'saving' ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <Save className="w-3 h-3" />
+                )}
+                <span>{t.saveNoteBtn}</span>
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {(historyTarget || (!noteExpanded && !note.trim())) && (
         <div className="space-y-2 pt-0.5">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => {
-                const next = !historyOpen;
-                setHistoryOpen(next);
-                if (next) void loadHistory();
-              }}
-              className={`h-7 px-2 rounded-lg border text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer transition-colors ${
-                historyOpen
-                  ? 'bg-[#e09f5a]/15 border-[#e09f5a]/40 text-[#e09f5a]'
-                  : 'bg-[#0b0c10]/60 border-white/10 text-[#9ca3af] hover:text-[#f3efe6]'
-              }`}
-            >
-              <History className="w-3 h-3" />
-              <span>{lang === 'uk' ? 'Історія' : 'History'}</span>
-            </button>
+          <div className="flex flex-wrap items-center gap-1">
+            {!noteExpanded && !note.trim() && (
+              <button
+                type="button"
+                onClick={() => {
+                  setNoteExpanded(true);
+                  window.requestAnimationFrame(() => textareaRef.current?.focus());
+                }}
+                className="h-6 px-2 rounded-md text-[11px] font-medium text-[#9ca3af] hover:text-[#f3efe6] hover:bg-white/[0.06] inline-flex items-center gap-1 cursor-pointer transition-colors"
+              >
+                <MessageSquare className="w-3 h-3" />
+                <span>{lang === 'uk' ? 'Нотатка' : 'Note'}</span>
+              </button>
+            )}
 
-            <button
-              type="button"
-              onClick={() => setCriteriaOpen((v) => !v)}
-              className={`h-7 px-2 rounded-lg border text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer transition-colors ${
-                criteriaOpen || Object.keys(criteria).length > 0
-                  ? 'bg-[#e09f5a]/15 border-[#e09f5a]/40 text-[#e09f5a]'
-                  : 'bg-[#0b0c10]/60 border-white/10 text-[#9ca3af] hover:text-[#f3efe6]'
-              }`}
-            >
-              <Sliders className="w-3 h-3" />
-              <span>{lang === 'uk' ? 'Критерії' : 'Criteria'}</span>
-            </button>
+            {historyTarget && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !historyOpen;
+                    setHistoryOpen(next);
+                    if (next) void loadHistory();
+                  }}
+                  className={`h-6 px-2 rounded-md text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                    historyOpen
+                      ? 'bg-[#e09f5a]/15 text-[#e09f5a]'
+                      : 'text-[#9ca3af] hover:text-[#f3efe6] hover:bg-white/[0.06]'
+                  }`}
+                >
+                  <History className="w-3 h-3" />
+                  <span>{lang === 'uk' ? 'Історія' : 'History'}</span>
+                </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                const next = !tagsOpen;
-                setTagsOpen(next);
-                if (next && allUserTags.length === 0) void loadAllTags();
-              }}
-              className={`h-7 px-2 rounded-lg border text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer transition-colors ${
-                tagsOpen || tags.length > 0
-                  ? 'bg-[#e09f5a]/15 border-[#e09f5a]/40 text-[#e09f5a]'
-                  : 'bg-[#0b0c10]/60 border-white/10 text-[#9ca3af] hover:text-[#f3efe6]'
-              }`}
-            >
-              <Tag className="w-3 h-3" />
-              <span>
-                {lang === 'uk' ? 'Теги' : 'Tags'}
-                {tags.length > 0 ? ` (${tags.length})` : ''}
-              </span>
-            </button>
+                <button
+                  type="button"
+                  onClick={() => setCriteriaOpen((v) => !v)}
+                  className={`h-6 px-2 rounded-md text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                    criteriaOpen || Object.keys(criteria).length > 0
+                      ? 'bg-[#e09f5a]/15 text-[#e09f5a]'
+                      : 'text-[#9ca3af] hover:text-[#f3efe6] hover:bg-white/[0.06]'
+                  }`}
+                >
+                  <Sliders className="w-3 h-3" />
+                  <span>{lang === 'uk' ? 'Критерії' : 'Criteria'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !tagsOpen;
+                    setTagsOpen(next);
+                    if (next && allUserTags.length === 0) void loadAllTags();
+                  }}
+                  className={`h-6 px-2 rounded-md text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                    tagsOpen || tags.length > 0
+                      ? 'bg-[#e09f5a]/15 text-[#e09f5a]'
+                      : 'text-[#9ca3af] hover:text-[#f3efe6] hover:bg-white/[0.06]'
+                  }`}
+                >
+                  <Tag className="w-3 h-3" />
+                  <span>
+                    {lang === 'uk' ? 'Теги' : 'Tags'}
+                    {tags.length > 0 ? ` (${tags.length})` : ''}
+                  </span>
+                </button>
+              </>
+            )}
 
             {tags.map((tg) => (
               <span
@@ -652,7 +677,7 @@ export function RatingControl({
             </div>
           )}
 
-          {criteriaOpen && (() => {
+          {historyTarget && criteriaOpen && (() => {
             const defs = historyTarget.type === 'release' ? RELEASE_CRITERIA_META : SONG_CRITERIA_META;
             const vals = defs.map((d) => criteria[d.key]).filter((v): v is number => typeof v === 'number');
             const avg = vals.length > 0 ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : null;

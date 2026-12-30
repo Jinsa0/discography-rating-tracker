@@ -1,9 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ChevronDown, ChevronLeft, ChevronRight, Layers, List, Loader2, Music2, Swords } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Layers,
+  List,
+  Loader2,
+  MoreHorizontal,
+  Music2,
+  Swords,
+} from 'lucide-react';
 import { api } from '../api';
 import { TrackDuelModal } from '../components/TrackDuelModal';
-import { Tooltip } from '../components/Tooltip';
 import { useArtist } from '../context/ArtistContext';
 import { usePreferences } from '../context/PreferencesContext';
 import { MIN_DUEL_SONGS } from '../utils/duelSort';
@@ -69,6 +78,27 @@ export function SongsPage() {
     mode: 'rate' | 'reorder';
     lockedRating?: number;
   } | null>(null);
+  const [viewMenuOpen, setViewMenuOpen] = useState(false);
+  const [openBucketDuelKey, setOpenBucketDuelKey] = useState<string | null>(null);
+  const viewMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!viewMenuOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (viewMenuRef.current && !viewMenuRef.current.contains(e.target as Node)) {
+        setViewMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setViewMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onDocClick);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [viewMenuOpen]);
 
   const [filters, setFilters] = useState<FilterState>(() => {
     const catParam = searchParams.get('category');
@@ -192,141 +222,170 @@ export function SongsPage() {
           <p className="text-xs sm:text-sm text-[#9ca3af] mt-1">{t.songsPageSub}</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 w-full sm:w-auto text-xs text-[#9ca3af] shrink-0">
+        <div className="flex items-center gap-2 text-xs text-[#9ca3af] shrink-0">
           {isRefreshing && (
             <span className="inline-flex items-center gap-1.5 text-[#e09f5a]">
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              <span>{t.updating}</span>
+              <span className="hidden sm:inline">{t.updating}</span>
             </span>
           )}
 
           <button
             type="button"
             onClick={openQuickRateModal}
-            className="h-8 px-2.5 rounded-lg bg-[#e09f5a]/15 hover:bg-[#e09f5a]/25 border border-[#e09f5a]/40 text-[#e09f5a] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="h-9 px-3.5 rounded-xl bg-[#e09f5a]/15 hover:bg-[#e09f5a]/25 border border-[#e09f5a]/40 text-[#e09f5a] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <Music2 className="w-3.5 h-3.5 shrink-0" />
             <span>{t.onboardingQuickRateCta}</span>
           </button>
 
-          {songs.length >= MIN_DUEL_SONGS && (
+          <div ref={viewMenuRef} className="relative">
             <button
               type="button"
-              onClick={() =>
-                setDuelConfig({
-                  title: selectedArtist ? selectedArtist.name : t.allLibrarySongs,
-                  songs,
-                  mode: 'rate',
-                })
-              }
-              className="h-8 px-2.5 rounded-lg bg-[#d95d4e]/15 hover:bg-[#d95d4e]/25 border border-[#d95d4e]/40 text-[#f3efe6] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              onClick={() => setViewMenuOpen((v) => !v)}
+              aria-expanded={viewMenuOpen}
+              className="h-9 px-3 rounded-xl bg-[#13151c] hover:bg-white/[0.08] border border-white/10 text-[#f3efe6] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
             >
-              <Swords className="w-3.5 h-3.5 shrink-0 text-[#e09f5a]" />
-              <span>{t.duelBtn}</span>
+              <MoreHorizontal className="w-4 h-4 text-[#9ca3af]" />
+              <span>{lang === 'uk' ? 'Вигляд і дії' : 'View & actions'}</span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 text-[#9ca3af] transition-transform ${viewMenuOpen ? 'rotate-180' : ''}`}
+              />
             </button>
-          )}
 
-          {!selectedArtist && (
-            <button
-              type="button"
-              onClick={() => setStandaloneOnly((v) => !v)}
-              className={`h-8 px-2.5 rounded-lg border font-medium transition-colors cursor-pointer ${
-                standaloneOnly
-                  ? 'bg-[#d95d4e]/20 border-[#d95d4e]/50 text-[#f3efe6]'
-                  : 'bg-[#13151c] border-white/10 text-[#9ca3af] hover:text-[#f3efe6]'
-              }`}
-            >
-              {t.standaloneFilterBtn}
-            </button>
-          )}
+            {viewMenuOpen && (
+              <div className="absolute right-0 top-full mt-1.5 w-64 rounded-2xl bg-[#13151c] border border-white/15 shadow-2xl shadow-black/50 p-3 space-y-3 z-40">
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-medium text-[#9ca3af]">
+                    {lang === 'uk' ? 'Режим списку' : 'View mode'}
+                  </div>
+                  <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#0b0c10] p-1 border border-white/[0.08]">
+                    <button
+                      type="button"
+                      onClick={() => setSongViewMode('list')}
+                      className={`py-1.5 rounded-lg text-[11px] font-semibold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer ${
+                        songViewMode === 'list'
+                          ? 'bg-[#e09f5a] text-[#0b0c10]'
+                          : 'text-[#9ca3af] hover:text-[#f3efe6]'
+                      }`}
+                    >
+                      <List className="w-3 h-3" />
+                      <span>{lang === 'uk' ? 'Список' : 'List'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSongViewMode('grouped')}
+                      className={`py-1.5 rounded-lg text-[11px] font-semibold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer ${
+                        songViewMode === 'grouped'
+                          ? 'bg-[#e09f5a] text-[#0b0c10]'
+                          : 'text-[#9ca3af] hover:text-[#f3efe6]'
+                      }`}
+                    >
+                      <Layers className="w-3 h-3" />
+                      <span>{lang === 'uk' ? 'За оцінками' : 'By score'}</span>
+                    </button>
+                  </div>
+                </div>
 
-          <div
-            role="group"
-            aria-label={lang === 'uk' ? 'Режим списку' : 'View mode'}
-            className="inline-flex rounded-lg bg-[#13151c] p-0.5 border border-white/10"
-          >
-            <button
-              type="button"
-              onClick={() => setSongViewMode('list')}
-              className={`px-2 py-1 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer ${
-                songViewMode === 'list'
-                  ? 'bg-[#e09f5a] text-[#0b0c10]'
-                  : 'text-[#9ca3af] hover:text-[#f3efe6]'
-              }`}
-            >
-              <List className="w-3 h-3" />
-              <span>{lang === 'uk' ? 'Список' : 'List'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setSongViewMode('grouped')}
-              className={`px-2 py-1 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer ${
-                songViewMode === 'grouped'
-                  ? 'bg-[#e09f5a] text-[#0b0c10]'
-                  : 'text-[#9ca3af] hover:text-[#f3efe6]'
-              }`}
-            >
-              <Layers className="w-3 h-3" />
-              <span>{lang === 'uk' ? 'За оцінками' : 'By score'}</span>
-            </button>
-          </div>
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-medium text-[#9ca3af]">{t.densityLabel}</div>
+                  <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#0b0c10] p-1 border border-white/[0.08]">
+                    {(['compact', 'detailed'] as const).map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => {
+                          setDensity(mode);
+                          saveSongDensity(mode);
+                        }}
+                        className={`py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                          density === mode
+                            ? 'bg-[#e09f5a] text-[#0b0c10]'
+                            : 'text-[#9ca3af] hover:text-[#f3efe6]'
+                        }`}
+                      >
+                        {mode === 'compact' ? t.densityCompact : t.densityDetailed}
+                      </button>
+                    ))}
+                  </div>
+                </div>
 
-          <div
-            role="group"
-            aria-label={t.densityLabel}
-            className="inline-flex rounded-lg bg-[#13151c] p-0.5 border border-white/10"
-          >
-            {(['compact', 'detailed'] as const).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => {
-                  setDensity(mode);
-                  saveSongDensity(mode);
-                }}
-                className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
-                  density === mode
-                    ? 'bg-[#e09f5a] text-[#0b0c10]'
-                    : 'text-[#9ca3af] hover:text-[#f3efe6]'
-                }`}
-              >
-                {mode === 'compact' ? t.densityCompact : t.densityDetailed}
-              </button>
-            ))}
-          </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="space-y-1">
+                    <span className="text-[11px] text-[#9ca3af] block">{t.playersMode}</span>
+                    <select
+                      aria-label={t.playersMode}
+                      value={embedMode}
+                      onChange={(e) => {
+                        const next = e.target.value as EmbedLoadMode;
+                        setEmbedModeState(next);
+                        setEmbedLoadMode(next);
+                      }}
+                      className="w-full h-8 px-2 rounded-lg bg-[#0b0c10] border border-white/10 text-[#f3efe6] text-xs"
+                    >
+                      <option value="auto">{t.modeAuto}</option>
+                      <option value="click">{t.modeClick}</option>
+                    </select>
+                  </label>
 
-          <div className="flex items-center gap-1.5 min-w-0">
-            <span className="shrink-0">{t.playersMode}</span>
-            <select
-              aria-label={t.playersMode}
-              value={embedMode}
-              onChange={(e) => {
-                const next = e.target.value as EmbedLoadMode;
-                setEmbedModeState(next);
-                setEmbedLoadMode(next);
-              }}
-              className="h-8 px-2 rounded-lg bg-[#13151c] border border-white/10 text-[#f3efe6] min-w-0 max-w-full"
-            >
-              <option value="auto">{t.modeAuto}</option>
-              <option value="click">{t.modeClick}</option>
-            </select>
-          </div>
+                  <label className="space-y-1">
+                    <span className="text-[11px] text-[#9ca3af] block">{t.perPage}</span>
+                    <select
+                      aria-label={t.perPage}
+                      value={pageSize}
+                      onChange={(e) => {
+                        setPageSize(Number(e.target.value));
+                        setPage(1);
+                      }}
+                      className="w-full h-8 px-2 rounded-lg bg-[#0b0c10] border border-white/10 text-[#f3efe6] text-xs"
+                    >
+                      <option value={25}>25</option>
+                      <option value={50}>50</option>
+                      <option value={100}>100</option>
+                    </select>
+                  </label>
+                </div>
 
-          <div className="flex items-center gap-1.5 min-w-0">
-            <span className="shrink-0">{t.perPage}</span>
-            <select
-              aria-label={t.perPage}
-              value={pageSize}
-              onChange={(e) => {
-                setPageSize(Number(e.target.value));
-                setPage(1);
-              }}
-              className="h-8 px-2 rounded-lg bg-[#13151c] border border-white/10 text-[#f3efe6] min-w-0 max-w-full"
-            >
-              <option value={25}>25</option>
-              <option value={50}>50</option>
-              <option value={100}>100</option>
-            </select>
+                <div className="pt-2 border-t border-white/[0.08] space-y-1">
+                  {!selectedArtist && (
+                    <button
+                      type="button"
+                      onClick={() => setStandaloneOnly((v) => !v)}
+                      className={`w-full px-2.5 py-2 rounded-xl text-left text-xs font-medium flex items-center justify-between transition-colors cursor-pointer ${
+                        standaloneOnly
+                          ? 'bg-[#d95d4e]/20 text-[#f3efe6]'
+                          : 'text-[#d1d5db] hover:bg-white/[0.06]'
+                      }`}
+                    >
+                      <span>{t.standaloneFilterBtn}</span>
+                      <span
+                        className={`w-2 h-2 rounded-full ${
+                          standaloneOnly ? 'bg-[#d95d4e]' : 'bg-white/15'
+                        }`}
+                      />
+                    </button>
+                  )}
+
+                  {songs.length >= MIN_DUEL_SONGS && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setViewMenuOpen(false);
+                        setDuelConfig({
+                          title: selectedArtist ? selectedArtist.name : t.allLibrarySongs,
+                          songs,
+                          mode: 'rate',
+                        });
+                      }}
+                      className="w-full px-2.5 py-2 rounded-xl text-left text-xs font-medium text-[#f3efe6] hover:bg-white/[0.06] flex items-center gap-2 transition-colors cursor-pointer"
+                    >
+                      <Swords className="w-3.5 h-3.5 text-[#e09f5a] shrink-0" />
+                      <span>{t.duelBtn}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -558,35 +617,71 @@ export function SongsPage() {
                       </button>
 
                       {duelableGroups.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {duelableGroups.map((group) => (
-                            <Tooltip
-                              key={group.rating}
-                              content={t.duelBucketTooltip}
-                              position="top"
-                              align="end"
+                        <div className="relative">
+                          {duelableGroups.length === 1 ? (
+                            <button
+                              type="button"
+                              title={t.duelBucketTooltip}
+                              onClick={() =>
+                                setDuelConfig({
+                                  title: `${duelableGroups[0].rating}`,
+                                  songs: duelableGroups[0].songs,
+                                  mode: 'reorder',
+                                  lockedRating: duelableGroups[0].rating,
+                                })
+                              }
+                              className="h-7 px-2.5 rounded-lg bg-white/[0.05] hover:bg-[#d95d4e]/20 border border-white/10 hover:border-[#d95d4e]/35 text-[#d1d5db] hover:text-[#f3efe6] text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                             >
+                              <Swords className="w-3.5 h-3.5 text-[#e09f5a] shrink-0" />
+                              <span>
+                                {isSingleExactBucket
+                                  ? t.duelShortBtn
+                                  : `${t.duelShortBtn} ${duelableGroups[0].rating}`}
+                              </span>
+                            </button>
+                          ) : (
+                            <>
                               <button
                                 type="button"
+                                title={t.duelBucketTooltip}
                                 onClick={() =>
-                                  setDuelConfig({
-                                    title: `${group.rating}`,
-                                    songs: group.songs,
-                                    mode: 'reorder',
-                                    lockedRating: group.rating,
-                                  })
+                                  setOpenBucketDuelKey((prev) =>
+                                    prev === bucket.key ? null : bucket.key
+                                  )
                                 }
-                                className="h-7 px-2.5 rounded-lg bg-[#d95d4e]/15 hover:bg-[#d95d4e]/25 border border-[#d95d4e]/35 text-[#f3efe6] text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                                className="h-7 px-2.5 rounded-lg bg-white/[0.05] hover:bg-[#d95d4e]/20 border border-white/10 hover:border-[#d95d4e]/35 text-[#d1d5db] hover:text-[#f3efe6] text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                               >
                                 <Swords className="w-3.5 h-3.5 text-[#e09f5a] shrink-0" />
-                                <span>
-                                  {isSingleExactBucket
-                                    ? t.duelShortBtn
-                                    : `${t.duelShortBtn} ${group.rating}`}
-                                </span>
+                                <span>{t.duelShortBtn}</span>
+                                <ChevronDown className="w-3 h-3 opacity-70" />
                               </button>
-                            </Tooltip>
-                          ))}
+                              {openBucketDuelKey === bucket.key && (
+                                <div className="absolute right-0 top-full mt-1 w-36 rounded-xl bg-[#13151c] border border-white/15 shadow-xl p-1 z-30 space-y-0.5">
+                                  {duelableGroups.map((group) => (
+                                    <button
+                                      key={group.rating}
+                                      type="button"
+                                      onClick={() => {
+                                        setOpenBucketDuelKey(null);
+                                        setDuelConfig({
+                                          title: `${group.rating}`,
+                                          songs: group.songs,
+                                          mode: 'reorder',
+                                          lockedRating: group.rating,
+                                        });
+                                      }}
+                                      className="w-full px-2.5 py-1.5 rounded-lg text-left text-xs text-[#e5e0d5] hover:bg-white/[0.08] flex items-center justify-between font-mono-num cursor-pointer"
+                                    >
+                                      <span>{group.rating}</span>
+                                      <span className="text-[10px] text-[#9ca3af]">
+                                        ({group.songs.length})
+                                      </span>
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                            </>
+                          )}
                         </div>
                       )}
                     </div>

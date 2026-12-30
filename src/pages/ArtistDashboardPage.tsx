@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Disc3,
@@ -21,6 +21,7 @@ import {
   Pencil,
   Wand2,
   Compass,
+  MoreHorizontal,
 } from 'lucide-react';
 import { api } from '../api';
 import { useArtist } from '../context/ArtistContext';
@@ -61,6 +62,26 @@ export function ArtistDashboardPage() {
     }
   });
   const [nextUp, setNextUp] = useState<NextUpResponse | null>(null);
+  const [heroMenuOpen, setHeroMenuOpen] = useState(false);
+  const heroMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!heroMenuOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (heroMenuRef.current && !heroMenuRef.current.contains(e.target as Node)) {
+        setHeroMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setHeroMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onDocClick);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [heroMenuOpen]);
 
   const toggleStudioOnly = () => {
     setStudioOnly((prev) => {
@@ -352,45 +373,74 @@ export function ArtistDashboardPage() {
                   <Disc3 className="w-4 h-4" />
                   <span>{t.releasesBtn(stats.totalReleases)}</span>
                 </Link>
-                <button
-                  type="button"
-                  onClick={toggleStudioOnly}
-                  aria-pressed={studioOnly}
-                  className={`px-3.5 py-2 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-                    studioOnly
-                      ? 'bg-[#5fb38e]/20 border-[#5fb38e]/50 text-[#7cc9a7]'
-                      : 'bg-white/[0.04] hover:bg-white/[0.09] border-white/10 text-[#d1d5db]'
-                  }`}
-                >
-                  <Disc3 className="w-3.5 h-3.5" />
-                  <span>{t.studioOnlyToggle}</span>
-                </button>
-                {selectedArtist && (
+
+                <div ref={heroMenuRef} className="relative">
                   <button
                     type="button"
-                    disabled={syncRunning}
-                    onClick={() => void handleSync(false)}
-                    className="px-3.5 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 text-xs font-medium text-[#d1d5db] inline-flex items-center gap-1.5 disabled:opacity-60"
+                    onClick={() => setHeroMenuOpen((v) => !v)}
+                    aria-expanded={heroMenuOpen}
+                    aria-label={lang === 'uk' ? 'Більше дій' : 'More actions'}
+                    className="h-9 px-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.1] border border-white/10 text-[#d1d5db] hover:text-[#f3efe6] text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                   >
                     {syncRunning ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin text-[#e09f5a]" />
+                      <Loader2 className="w-4 h-4 animate-spin text-[#e09f5a]" />
                     ) : (
-                      <RefreshCw className="w-3.5 h-3.5" />
+                      <MoreHorizontal className="w-4 h-4" />
                     )}
-                    <span>{t.checkNewReleases}</span>
+                    <span className="hidden sm:inline">{lang === 'uk' ? 'Дії' : 'More'}</span>
                   </button>
-                )}
-                {selectedArtist?.spotify_url && (
-                  <a
-                    href={selectedArtist.spotify_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="px-3 py-2 rounded-xl bg-[#1DB954]/10 border border-[#1DB954]/30 text-xs font-medium text-[#1DB954] inline-flex items-center gap-1"
-                  >
-                    <span>Spotify</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
-                )}
+
+                  {heroMenuOpen && (
+                    <div className="absolute left-0 sm:left-auto sm:right-0 top-full mt-1.5 w-56 rounded-2xl bg-[#13151c] border border-white/15 shadow-2xl shadow-black/50 p-1.5 space-y-0.5 z-40">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          toggleStudioOnly();
+                          setHeroMenuOpen(false);
+                        }}
+                        className="w-full px-3 py-2 rounded-xl text-left text-xs font-medium text-[#e5e0d5] hover:bg-white/[0.07] flex items-center justify-between gap-2 cursor-pointer"
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          <Disc3 className="w-3.5 h-3.5 text-[#5fb38e] shrink-0" />
+                          <span>{t.studioOnlyToggle}</span>
+                        </span>
+                        <span
+                          className={`w-2 h-2 rounded-full shrink-0 ${
+                            studioOnly ? 'bg-[#5fb38e]' : 'bg-white/15'
+                          }`}
+                        />
+                      </button>
+
+                      {selectedArtist && (
+                        <button
+                          type="button"
+                          disabled={syncRunning}
+                          onClick={() => {
+                            setHeroMenuOpen(false);
+                            void handleSync(false);
+                          }}
+                          className="w-full px-3 py-2 rounded-xl text-left text-xs font-medium text-[#e5e0d5] hover:bg-white/[0.07] flex items-center gap-2 disabled:opacity-50 cursor-pointer"
+                        >
+                          <RefreshCw className={`w-3.5 h-3.5 text-[#e09f5a] shrink-0 ${syncRunning ? 'animate-spin' : ''}`} />
+                          <span>{t.checkNewReleases}</span>
+                        </button>
+                      )}
+
+                      {selectedArtist?.spotify_url && (
+                        <a
+                          href={selectedArtist.spotify_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={() => setHeroMenuOpen(false)}
+                          className="w-full px-3 py-2 rounded-xl text-left text-xs font-medium text-[#1DB954] hover:bg-[#1DB954]/10 flex items-center gap-2"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                          <span>Spotify</span>
+                        </a>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
               {syncStage && (
                 <div className="space-y-2">
