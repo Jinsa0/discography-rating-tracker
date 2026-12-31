@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Loader2, Lock, Sparkles, X } from 'lucide-react';
+import { Check, LayoutGrid, Loader2, Lock, Sparkles, X } from 'lucide-react';
 import { usePreferences } from '../context/PreferencesContext';
 import type { UnlockedBadge } from '../types';
 import { BadgeSvgIcon } from './BadgeSvgIcon';
-import { BadgeTierProgressBar, getTierVisual } from './BadgeTierFrame';
+import {
+  BadgeStampBackdrop,
+  BadgeTierProgressBar,
+  getTierVisual,
+} from './BadgeTierFrame';
 
 interface BadgeInspectModalProps {
   badge: UnlockedBadge | null;
@@ -12,17 +16,12 @@ interface BadgeInspectModalProps {
   isFlair?: boolean;
   flairBusy?: boolean;
   onToggleFlair?: (key: string) => void | Promise<void>;
+  isInShowcase?: boolean;
+  showcaseBusy?: boolean;
+  showcaseLimitReached?: boolean;
+  onToggleShowcase?: (key: string) => void | Promise<void>;
   onClose: () => void;
 }
-
-const LIGHT_TIER_TEXT_COLORS: Record<UnlockedBadge['tier'], string> = {
-  bronze: '#9a5514',
-  silver: '#475569',
-  gold: '#b45309',
-  diamond: '#0369a1',
-  secret: '#6d28d9',
-  default: '#0284c7',
-};
 
 export function BadgeInspectModal({
   badge,
@@ -30,9 +29,14 @@ export function BadgeInspectModal({
   isFlair = false,
   flairBusy = false,
   onToggleFlair,
+  isInShowcase = false,
+  showcaseBusy = false,
+  showcaseLimitReached = false,
+  onToggleShowcase,
   onClose,
 }: BadgeInspectModalProps) {
   const { lang, theme } = usePreferences();
+  const isLight = theme === 'light';
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [tiltTransform, setTiltTransform] = useState(
     'perspective(700px) rotateX(0deg) rotateY(0deg) scale(1)'
@@ -54,7 +58,7 @@ export function BadgeInspectModal({
   if (!badge) return null;
 
   const isUnlocked = badge.unlocked !== false;
-  const visual = getTierVisual(badge.tier);
+  const visual = getTierVisual(badge.tier, theme);
   const tierLabel = isUnlocked
     ? lang === 'uk'
       ? visual.labelUk
@@ -65,12 +69,22 @@ export function BadgeInspectModal({
   const title = lang === 'uk' ? badge.titleUk : badge.titleEn;
   const reason = lang === 'uk' ? badge.reasonUk : badge.reasonEn;
   const tierTextColor = !isUnlocked
-    ? theme === 'light'
+    ? isLight
       ? '#57534e'
       : '#9ca3af'
-    : theme === 'light'
-      ? LIGHT_TIER_TEXT_COLORS[badge.tier]
-      : visual.color;
+    : visual.color;
+
+  const lockedRim = isLight
+    ? 'linear-gradient(135deg, #d6d3cd 0%, #b8b3a8 100%)'
+    : 'linear-gradient(135deg, rgba(148,163,184,0.28) 0%, rgba(71,85,105,0.16) 100%)';
+  const lockedSurface = isLight
+    ? 'radial-gradient(circle at 35% 30%, #f1eee8 0%, #e4dfd5 100%)'
+    : 'radial-gradient(circle at 35% 30%, #171a22 0%, #0e1016 100%)';
+  const lockedGroove = isLight ? 'rgba(24, 24, 27, 0.16)' : 'rgba(148, 163, 184, 0.16)';
+  const lockedGlyph = isLight ? 'rgba(87, 83, 78, 0.42)' : 'rgba(156, 163, 175, 0.34)';
+
+  const hasSheen = isUnlocked && (badge.tier === 'diamond' || badge.tier === 'secret');
+  const isVinylMaster = badge.icon === 'discography_master';
 
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     const el = stageRef.current;
@@ -78,8 +92,8 @@ export function BadgeInspectModal({
     const rect = el.getBoundingClientRect();
     const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
     const y = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
-    const rotateX = ((0.5 - y) * 20).toFixed(2);
-    const rotateY = ((x - 0.5) * 20).toFixed(2);
+    const rotateX = ((0.5 - y) * 18).toFixed(2);
+    const rotateY = ((x - 0.5) * 18).toFixed(2);
     setTiltTransform(
       `perspective(700px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) scale(1.04)`
     );
@@ -92,6 +106,8 @@ export function BadgeInspectModal({
   const handleMouseLeave = () => {
     setTiltTransform('perspective(700px) rotateX(0deg) rotateY(0deg) scale(1)');
   };
+
+  const showOwnerActions = isOwner && isUnlocked && (onToggleFlair || onToggleShowcase);
 
   return createPortal(
     <div
@@ -114,42 +130,100 @@ export function BadgeInspectModal({
           <X className="w-4 h-4" />
         </button>
 
-        {/* 128px 3D-Tilt Stage */}
+        {/* 132px 3D-Tilt Metallic Stamp Stage */}
         <div className="flex flex-col items-center text-center pt-2">
           <div className="relative inline-flex items-center justify-center">
-            {isUnlocked && badge.tier === 'secret' && (
-              <div
-                aria-hidden="true"
-                className="badge-secret-halo pointer-events-none absolute -inset-1.5 rounded-full opacity-70 blur-[3px]"
-              />
-            )}
-
             <div
               ref={stageRef}
               onMouseMove={handleMouseMove}
               onMouseLeave={handleMouseLeave}
               style={{
-                backgroundColor: '#0b0c10',
-                borderColor: isUnlocked ? visual.border : 'rgba(148, 163, 184, 0.28)',
-                boxShadow: isUnlocked ? `0 18px 40px -12px ${visual.glow}` : 'none',
+                background: isUnlocked ? visual.rimGradient : lockedRim,
+                boxShadow: isUnlocked ? `0 20px 44px -14px ${visual.glow}` : 'none',
                 transform: tiltTransform,
                 ['--mx' as string]: glarePos.mx,
                 ['--my' as string]: glarePos.my,
               }}
-              className="badge-tilt-stage relative w-32 h-32 rounded-full flex items-center justify-center border-2 p-2.5 cursor-grab active:cursor-grabbing select-none overflow-hidden"
+              className="badge-tilt-stage relative w-[132px] h-[132px] rounded-full p-[2.5px] cursor-grab active:cursor-grabbing select-none"
             >
-              <div className="badge-tilt-glare" aria-hidden="true" />
-              <BadgeSvgIcon
-                icon={badge.icon}
-                className={`w-24 h-24 relative z-10 ${!isUnlocked ? 'grayscale opacity-35' : ''}`}
-              />
+              {isVinylMaster ? (
+                <div
+                  style={{
+                    background: !isUnlocked
+                      ? lockedSurface
+                      : 'conic-gradient(from 38deg, #101219, #242938, #0e1017, #2b233a, #101219)',
+                  }}
+                  className="relative w-full h-full rounded-full flex items-center justify-center overflow-hidden"
+                >
+                  <svg
+                    viewBox="0 0 100 100"
+                    fill="none"
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 w-full h-full"
+                  >
+                    <circle cx="50" cy="50" r="45" stroke="rgba(255,255,255,0.13)" strokeWidth="0.7" />
+                    <circle cx="50" cy="50" r="40" stroke="rgba(255,255,255,0.1)" strokeWidth="0.6" />
+                    <circle cx="50" cy="50" r="35" stroke="rgba(255,255,255,0.09)" strokeWidth="0.6" />
+                    <circle cx="50" cy="50" r="30" stroke="rgba(255,255,255,0.08)" strokeWidth="0.6" />
+                  </svg>
+                  <div
+                    style={{
+                      background: !isUnlocked ? 'rgba(148,163,184,0.2)' : visual.rimGradient,
+                      color: !isUnlocked ? lockedGlyph : '#0b0c10',
+                    }}
+                    className="w-16 h-16 relative z-10 rounded-full flex items-center justify-center shadow-[0_3px_14px_rgba(0,0,0,0.55)]"
+                  >
+                    <BadgeSvgIcon icon="discography_master" strokeWidth={1.85} className="w-8 h-8" />
+                  </div>
+                  {hasSheen && (
+                    <div
+                      aria-hidden="true"
+                      className="badge-metal-sheen pointer-events-none absolute inset-0"
+                    />
+                  )}
+                  <div className="badge-tilt-glare" aria-hidden="true" />
+                </div>
+              ) : (
+                <div
+                  style={{
+                    background: isUnlocked ? visual.surfaceGradient : lockedSurface,
+                    color: isUnlocked ? visual.glyph : lockedGlyph,
+                    boxShadow: isLight
+                      ? 'inset 0 2px 3px rgba(255,255,255,0.85), inset 0 -4px 8px rgba(24,24,27,0.08)'
+                      : 'inset 0 1px 2px rgba(255,255,255,0.14), inset 0 -6px 14px rgba(0,0,0,0.6)',
+                  }}
+                  className="relative w-full h-full rounded-full flex items-center justify-center overflow-hidden"
+                >
+                  <BadgeStampBackdrop
+                    grooveColor={isUnlocked ? visual.grooveColor : lockedGroove}
+                    tier={badge.tier}
+                    locked={!isUnlocked}
+                    showPips
+                  />
+                  {hasSheen && (
+                    <div
+                      aria-hidden="true"
+                      className="badge-metal-sheen pointer-events-none absolute inset-0"
+                    />
+                  )}
+                  <div className="badge-tilt-glare" aria-hidden="true" />
+                  <BadgeSvgIcon
+                    icon={badge.icon}
+                    strokeWidth={1.45}
+                    className="w-14 h-14 relative z-10 drop-shadow-[0_1px_2px_rgba(0,0,0,0.3)]"
+                  />
+                </div>
+              )}
             </div>
 
             {!isUnlocked && (
               <span
                 aria-hidden="true"
-                style={{ backgroundColor: '#13151c' }}
-                className="pointer-events-none absolute bottom-1 right-1 w-7 h-7 rounded-full border border-white/25 text-[#9ca3af] flex items-center justify-center shadow-lg"
+                style={{
+                  backgroundColor: isLight ? '#ffffff' : '#13151c',
+                  borderColor: isLight ? 'rgba(24,24,27,0.18)' : 'rgba(255,255,255,0.2)',
+                }}
+                className="pointer-events-none absolute bottom-1 right-1 w-7 h-7 rounded-full border text-[#9ca3af] flex items-center justify-center shadow-lg"
               >
                 <Lock className="w-3.5 h-3.5" />
               </span>
@@ -187,45 +261,76 @@ export function BadgeInspectModal({
           <BadgeTierProgressBar badge={badge} />
         </div>
 
-        {/* Actions */}
-        <div className="flex items-center gap-2.5">
-          {isOwner && isUnlocked && onToggleFlair && (
-            <button
-              type="button"
-              disabled={flairBusy}
-              onClick={() => void onToggleFlair(badge.key)}
-              className={`flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-60 ${
-                isFlair
-                  ? 'bg-white/[0.06] hover:bg-white/[0.12] border border-[#e09f5a]/50 text-[#e09f5a]'
-                  : 'bg-[#e09f5a] hover:bg-[#d18f49] text-[#0b0c10]'
-              }`}
-            >
-              {flairBusy ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Sparkles className="w-3.5 h-3.5" />
-              )}
-              <span>
-                {isFlair
-                  ? lang === 'uk'
-                    ? 'Активний Flair · Прибрати'
-                    : 'Active Flair · Remove'
-                  : lang === 'uk'
-                    ? 'Поставити як Flair'
-                    : 'Set as Flair'}
-              </span>
-            </button>
-          )}
+        {/* Clean single-place owner actions */}
+        {showOwnerActions ? (
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+            {onToggleFlair && (
+              <button
+                type="button"
+                disabled={flairBusy}
+                onClick={() => void onToggleFlair(badge.key)}
+                className={`flex-1 py-2.5 px-3.5 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-60 ${
+                  isFlair
+                    ? 'bg-white/[0.06] hover:bg-white/[0.12] border border-[#e09f5a]/50 text-[#e09f5a]'
+                    : 'bg-[#e09f5a] hover:bg-[#d18f49] text-[#0b0c10]'
+                }`}
+              >
+                {flairBusy ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {isFlair
+                    ? lang === 'uk'
+                      ? 'Прибрати Flair'
+                      : 'Remove Flair'
+                    : lang === 'uk'
+                      ? 'Поставити як Flair'
+                      : 'Set as Flair'}
+                </span>
+              </button>
+            )}
+
+            {onToggleShowcase && (
+              <button
+                type="button"
+                disabled={showcaseBusy || (!isInShowcase && showcaseLimitReached)}
+                onClick={() => void onToggleShowcase(badge.key)}
+                className={`flex-1 py-2.5 px-3.5 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 border transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                  isInShowcase
+                    ? 'bg-[#5fb38e]/15 hover:bg-[#5fb38e]/25 border-[#5fb38e]/45 text-[#5fb38e]'
+                    : 'bg-white/[0.05] hover:bg-white/[0.1] border-white/12 text-[#f3efe6]'
+                }`}
+              >
+                {showcaseBusy ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : isInShowcase ? (
+                  <Check className="w-3.5 h-3.5" />
+                ) : (
+                  <LayoutGrid className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {isInShowcase
+                    ? lang === 'uk'
+                      ? 'На вітрині'
+                      : 'In Showcase'
+                    : lang === 'uk'
+                      ? 'На вітрину'
+                      : 'Add to Showcase'}
+                </span>
+              </button>
+            )}
+          </div>
+        ) : (
           <button
             type="button"
             onClick={onClose}
-            className={`py-2.5 px-4 rounded-xl text-xs font-medium border border-white/10 text-[#f3efe6] hover:bg-white/[0.06] transition-colors cursor-pointer ${
-              !(isOwner && isUnlocked && onToggleFlair) ? 'w-full' : ''
-            }`}
+            className="w-full py-2.5 px-4 rounded-xl text-xs font-medium border border-white/10 text-[#f3efe6] hover:bg-white/[0.06] transition-colors cursor-pointer"
           >
             {lang === 'uk' ? 'Закрити' : 'Close'}
           </button>
-        </div>
+        )}
       </div>
     </div>,
     document.body

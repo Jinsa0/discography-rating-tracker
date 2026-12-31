@@ -1,17 +1,9 @@
 import { Send } from 'lucide-react';
 import { usePreferences } from '../context/PreferencesContext';
-import type { BadgeTier, FlairBadgeDTO } from '../types';
+import type { FlairBadgeDTO } from '../types';
 import { BadgeSvgIcon } from './BadgeSvgIcon';
+import { getTierVisual } from './BadgeTierFrame';
 import { Tooltip } from './Tooltip';
-
-const FLAIR_TIER_CLASSES: Record<BadgeTier, string> = {
-  bronze: 'border-[#cd7f32]/60 shadow-[0_0_6px_rgba(205,127,50,0.22)]',
-  silver: 'border-[#cbd5e1]/65 shadow-[0_0_8px_rgba(148,163,184,0.28)]',
-  gold: 'border-[#e09f5a]/80 shadow-[0_0_10px_rgba(224,159,90,0.38)]',
-  diamond: 'border-[#38bdf8]/85 shadow-[0_0_12px_rgba(56,189,248,0.45)]',
-  secret: 'border-[#a855f7]/80 shadow-[0_0_12px_rgba(168,85,247,0.42)]',
-  default: 'border-[#5fb38e]/65 shadow-[0_0_6px_rgba(95,179,142,0.25)]',
-};
 
 export function TelegramStatusBadge({
   linked,
@@ -46,23 +38,31 @@ export function FlairBadge({
   flair?: FlairBadgeDTO | null;
   size?: 'xs' | 'sm';
 }) {
-  const { lang } = usePreferences();
+  const { lang, theme } = usePreferences();
   if (!flair) return null;
 
+  const visual = getTierVisual(flair.tier, theme);
   const title = lang === 'uk' ? flair.titleUk : flair.titleEn;
-  const tierLabel = flair.tier.charAt(0).toUpperCase() + flair.tier.slice(1);
-  const boxClass = size === 'xs' ? 'w-[18px] h-[18px]' : 'w-5 h-5';
+  const tierLabel = lang === 'uk' ? visual.labelUk : visual.labelEn;
+  const outerClass = size === 'xs' ? 'w-[18px] h-[18px]' : 'w-5 h-5';
+  const glyphClass = size === 'xs' ? 'w-[10px] h-[10px]' : 'w-[11px] h-[11px]';
 
   return (
-    <Tooltip content={`${title} (${tierLabel})`} position="top">
+    <Tooltip content={`${title} · ${tierLabel}`} position="top">
       <span
         aria-label={title}
-        style={{ backgroundColor: '#0b0c10' }}
-        className={`inline-flex items-center justify-center rounded-full border p-0 overflow-hidden shrink-0 align-middle ${boxClass} ${
-          FLAIR_TIER_CLASSES[flair.tier] || FLAIR_TIER_CLASSES.default
-        }`}
+        style={{ background: visual.rimGradient }}
+        className={`inline-flex items-center justify-center rounded-full p-[1px] shrink-0 align-middle ${outerClass}`}
       >
-        <BadgeSvgIcon icon={flair.icon} className="w-full h-full" />
+        <span
+          style={{
+            background: visual.surfaceGradient,
+            color: visual.glyph,
+          }}
+          className="w-full h-full rounded-full flex items-center justify-center"
+        >
+          <BadgeSvgIcon icon={flair.icon} compact strokeWidth={2.1} className={glyphClass} />
+        </span>
       </span>
     </Tooltip>
   );
